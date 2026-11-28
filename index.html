@@ -1016,8 +1016,31 @@
 
       document.body.addEventListener("drop", async (e) => {
         e.preventDefault();
+        const items = Array.from(e.dataTransfer.items || []);
+        const handlePromises = items
+          .filter(
+            (item) =>
+              item.kind === "file" &&
+              typeof item.getAsFileSystemHandle === "function",
+          )
+          .map((item) => item.getAsFileSystemHandle().catch(() => null));
+
         const files = Array.from(e.dataTransfer.files);
         if (files.length === 0) return;
+
+        const droppedHandles = await Promise.all(handlePromises);
+        const jsonHandle = droppedHandles.find(
+          (h) => h && h.kind === "file" && /\.json$/i.test(h.name),
+        );
+        if (jsonHandle) {
+          currentFileHandle = jsonHandle;
+          currentJsonName = jsonHandle.name;
+          console.assert(
+            currentFileHandle && currentFileHandle.kind === "file",
+            "[Assert] 拖曳綁定 JSON handle 異常",
+            currentFileHandle,
+          );
+        }
 
         let videoFile = null;
         let jsonFile = null;
@@ -2374,7 +2397,7 @@
       let currentFileHandle = null;
       let currentJsonName = "project.json";
 
-      // 匯出功能 (支援覆蓋原檔)
+      // 匯出功能 (直接覆蓋原載入的 JSON 檔，不觸發瀏覽器下載)
       document
         .getElementById("export-btn")
         .addEventListener("click", async () => {
@@ -2389,40 +2412,96 @@
             pdfArcAnnotations,
           });
 
-          // 檢查瀏覽器是否支援 File System Access API
-          if ("showSaveFilePicker" in window) {
-            try {
-              // 若尚未取得檔案權限，則跳出選擇視窗 (自動帶入原檔名)
-              if (!currentFileHandle) {
-                currentFileHandle = await window.showSaveFilePicker({
-                  suggestedName: currentJsonName,
-                  types: [
-                    {
-                      description: "JSON File",
-                      accept: { "application/json": [".json"] },
-                    },
-                  ],
-                });
-                currentJsonName = currentFileHandle.name; // 紀錄使用者最終決定的檔名
-              }
-              const writable = await currentFileHandle.createWritable();
-              await writable.write(data);
-              await writable.close();
+          if (!("showSaveFilePicker" in window)) {
+            alert("目前瀏覽器不支援直接覆蓋本機檔案，請改用 Chrome 或 Edge 桌面版開啟。");
+            return;
+          }
 
-              // 顯示畫面輕量提示
-              if (speedToast) {
-                speedToast.textContent = "存檔成功";
-                speedToast.classList.remove("opacity-0");
-                clearTimeout(speedToastTimer);
-                speedToastTimer = setTimeout(() => {
-                  speedToast.classList.add("opacity-0");
-                }, 2000);
-              }
-            } catch (err) {
-              if (err.name !== "AbortError") fallbackDownload(data);
+          try {
+            // 若尚未綁定檔案（例如新建專案未曾載入 JSON），先選擇一次目標檔案並綁定 handle
+            if (!currentFileHandle) {
+              currentFileHandle = await window.showSaveFilePicker({
+                suggestedName: currentJsonName,
+                types: [
+                  {
+                    description: "JSON File",
+                    accept: { "application/json": [".json"] },
+                  },
+                ],
+              });
+              currentJsonName = currentFileHandle.name;
             }
-          } else {
-            fallbackDownload(data);
+
+            console.assert(
+              currentFileHandle && typeof currentFileHandle.createWritable === "function",
+              "[Assert] currentFileHandle 無效，無法直接寫入原檔",
+              currentFileHandle,
+            );
+
+            // 確認並請求 readwrite 權限（首次覆蓋瀏覽器會跳出一次允許確認，之後即直接靜默覆蓋）
+            if (typeof currentFileHandle.queryPermission === "function") {
+              let perm = await currentFileHandle.queryPermission({ mode: "readwrite" });
+              if (perm !== "granted" && typeof currentFileHandle.requestPermission === "function") {
+                perm = await currentFileHandle.requestPermission({ mode: "readwrite" });
+              }
+              if (perm !== "granted") {
+                throw new Error("未取得檔案寫入權限，已取消存檔。");
+              }
+            }
+
+            const writable = await currentFileHandle.createWritable();
+            await writable.write(data);
+            await writable.close();
+
+            const toastMsg = `✓ 已覆蓋存檔：${currentJsonName}`;
+            const toastKeyframes = [
+              { opacity: 0, transform: "translateY(-6px)" },
+              { opacity: 1, transform: "translateY(0)", offset: 0.1 },
+              { opacity: 1, transform: "translateY(0)", offset: 0.82 },
+              { opacity: 0, transform: "translateY(-6px)" },
+            ];
+
+            // 主視窗提示字幕（自動淡出，無需手動關閉）
+            if (speedToast) {
+              speedToast.textContent = toastMsg;
+              if (typeof speedToast.getAnimations === "function") {
+                speedToast.getAnimations().forEach((a) => a.cancel());
+              }
+              if (typeof speedToast.animate === "function") {
+                speedToast.animate(toastKeyframes, { duration: 2000, fill: "forwards" });
+              }
+            }
+
+            // 樂譜子視窗同步顯示提示字幕（在譜面視窗按 Command+S 也能直接看到）
+            if (sheetWindow && !sheetWindow.closed && sheetWindow.document && sheetWindow.document.body) {
+              let childToast = sheetWindow.document.getElementById("sheet-save-toast");
+              if (!childToast) {
+                childToast = sheetWindow.document.createElement("div");
+                childToast.id = "sheet-save-toast";
+                childToast.style.cssText =
+                  "position:fixed; top:72px; left:50%; transform:translateX(-50%); background:rgba(16,185,129,0.95); color:#ffffff; font-size:18px; font-weight:bold; padding:10px 24px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.45); pointer-events:none; z-index:9999; opacity:0;";
+                sheetWindow.document.body.appendChild(childToast);
+              }
+              childToast.textContent = toastMsg;
+              if (typeof childToast.getAnimations === "function") {
+                childToast.getAnimations().forEach((a) => a.cancel());
+              }
+              if (typeof childToast.animate === "function") {
+                childToast.animate(
+                  [
+                    { opacity: 0, transform: "translate(-50%, -6px)" },
+                    { opacity: 1, transform: "translate(-50%, 0)", offset: 0.1 },
+                    { opacity: 1, transform: "translate(-50%, 0)", offset: 0.82 },
+                    { opacity: 0, transform: "translate(-50%, -6px)" },
+                  ],
+                  { duration: 2000, fill: "forwards" },
+                );
+              }
+            }
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+            console.error("[存檔失敗]", err);
+            alert(`無法覆蓋原檔：${err && err.message ? err.message : err}`);
           }
         });
 
@@ -2449,15 +2528,13 @@
                   {
                     description: "所有支援的檔案 (JSON, 影片, PDF)",
                     accept: {
-                      "*/*": [
-                        ".json",
-                        ".mp4",
-                        ".mov",
-                        ".avi",
-                        ".webm",
-                        ".mkv",
-                        ".pdf",
-                      ],
+                      "application/json": [".json"],
+                      "application/pdf": [".pdf"],
+                      "video/mp4": [".mp4"],
+                      "video/quicktime": [".mov"],
+                      "video/x-msvideo": [".avi"],
+                      "video/webm": [".webm"],
+                      "video/x-matroska": [".mkv"],
                     },
                   },
                 ],
@@ -2467,12 +2544,16 @@
               for (const handle of handles) {
                 const file = await handle.getFile();
                 files.push(file);
-                // 儲存 JSON 的 handle 以供後續快速 (Cmd+S) 覆蓋存檔
-                if (file.name.endsWith(".json")) {
+                // 儲存 JSON 的 handle（不分大小寫），載入當下不跳出詢問，預設綁定為後續 Cmd+S 覆蓋存檔目標
+                if (/\.json$/i.test(file.name)) {
                   currentFileHandle = handle;
                   currentJsonName = file.name;
                 }
               }
+              console.assert(
+                !files.some((f) => /\.json$/i.test(f.name)) || currentFileHandle !== null,
+                "[Assert] 已匯入 JSON 但 currentFileHandle 未成功綁定",
+              );
               processMultipleFiles(files);
             } catch (err) {
               if (err.name !== "AbortError") console.error(err);

@@ -1204,8 +1204,12 @@
               currentActiveClip = null;
             }
 
-            // 循環播放處理
-            if (loopRegion && loopRegion.start !== loopRegion.end) {
+            // 循環播放處理（支援多片段依序循環播放與單一區間循環）
+            if (Array.isArray(window.loopSequence) && window.loopSequence.length > 0) {
+              if (typeof window.advanceLoopSequence === "function") {
+                window.advanceLoopSequence(savedPlayTime);
+              }
+            } else if (loopRegion && loopRegion.start !== loopRegion.end) {
               if (savedPlayTime >= loopRegion.end) {
                 savedPlayTime = loopRegion.start;
                 // 強制將影片跳回循環起點，避免延遲
@@ -1248,12 +1252,94 @@
         }
       });
 
+      // 統一多片段依序循環切換函式（供 virtualPlayEngine 與背景 timeupdate 共用，內建防重入機制）
+      window.advanceLoopSequence = function (currentVirtualTime) {
+        if (!Array.isArray(window.loopSequence) || window.loopSequence.length === 0) {
+          return false;
+        }
+        if (video.seeking) return false;
+
+        if (
+          typeof window.loopSeqIndex !== "number" ||
+          window.loopSeqIndex < 0 ||
+          window.loopSeqIndex >= window.loopSequence.length
+        ) {
+          window.loopSeqIndex = 0;
+        }
+        const curSeg = window.loopSequence[window.loopSeqIndex];
+        console.assert(
+          curSeg && typeof curSeg.start === "number" && typeof curSeg.end === "number",
+          "[Assert] advanceLoopSequence 當前區間無效",
+          curSeg
+        );
+        if (!curSeg) return false;
+
+        const reachedEnd =
+          currentVirtualTime >= curSeg.end ||
+          (duration > 0 && video.currentTime >= video.duration - 0.05);
+        if (!reachedEnd) return false;
+
+        // 防止 rAF 與 timeupdate 在同一切段瞬間連續觸發兩次
+        const nowPerf = performance.now();
+        if (window._lastSeqSwitchPerf && nowPerf - window._lastSeqSwitchPerf < 150) {
+          return false;
+        }
+        window._lastSeqSwitchPerf = nowPerf;
+
+        const nextIdx = (window.loopSeqIndex + 1) % window.loopSequence.length;
+        const nextSeg = window.loopSequence[nextIdx];
+        console.assert(
+          nextSeg && typeof nextSeg.start === "number" && typeof nextSeg.end === "number",
+          "[Assert] advanceLoopSequence 下一段區間無效",
+          nextSeg
+        );
+        if (!nextSeg) return false;
+
+        window.loopSeqIndex = nextIdx;
+        savedPlayTime = nextSeg.start;
+        loopRegion = { start: nextSeg.start, end: nextSeg.end };
+
+        // 直接更新綠框位置而不重繪波形 canvas，降低切段停頓
+        const maxTimeLoop = Math.max(duration, ...clips.map((c) => c.end));
+        if (maxTimeLoop > 0 && loopRegionEl) {
+          loopRegionEl.classList.remove("hidden");
+          loopRegionEl.style.left = `${(loopRegion.start / maxTimeLoop) * 100}%`;
+          loopRegionEl.style.width = `${((loopRegion.end - loopRegion.start) / maxTimeLoop) * 100}%`;
+        }
+
+        // 計算目標影片時間；連續區間銜接（誤差 <= 0.12s）不強制 seek 以免停頓
+        let targetSourceTime = nextSeg.start;
+        for (let c of clips) {
+          if (savedPlayTime >= c.start && savedPlayTime < c.end) {
+            targetSourceTime = (c.sourceStart || 0) + (savedPlayTime - c.start);
+            break;
+          }
+        }
+        if (Math.abs(video.currentTime - targetSourceTime) > 0.12) {
+          video.currentTime = targetSourceTime;
+        }
+
+        const regIdx = customRegions.findIndex((r) => r.name === nextSeg.name);
+        if (regIdx !== -1 && activeRegionIndex !== regIdx) {
+          activeRegionIndex = regIdx;
+          renderRegions();
+        }
+
+        if (typeof window.jumpToSheetRegion === "function") {
+          window.jumpToSheetRegion(nextSeg.name, false);
+        }
+        return true;
+      };
+
       // 移除原生 timeupdate 的時間軸強制連動，完全由虛擬播放引擎 (virtualPlayEngine) 接管
       // 新增平板背景執行防護：當主頁在背景時 requestAnimationFrame 會暫停，改由 timeupdate 接手維持循環播放
       video.addEventListener("timeupdate", () => {
-        if (!duration) return;
+        if (!duration || video.seeking) return;
 
-        if (loopRegion && loopRegion.start !== loopRegion.end) {
+        if (
+          (Array.isArray(window.loopSequence) && window.loopSequence.length > 0) ||
+          (loopRegion && loopRegion.start !== loopRegion.end)
+        ) {
           // 透過當前影片真實硬體時間，反推全局虛擬時間
           let currentVirtualTime = savedPlayTime;
           for (let c of clips) {
@@ -1267,8 +1353,12 @@
             }
           }
 
-          // 精準防禦：只要虛擬時間一超過結束點，不論是否切換視窗，立刻強制同步並跳回
-          if (currentVirtualTime >= loopRegion.end || video.currentTime >= video.duration) {
+          if (Array.isArray(window.loopSequence) && window.loopSequence.length > 0) {
+            const switched = window.advanceLoopSequence(currentVirtualTime);
+            if (!switched && !video.paused) {
+              savedPlayTime = currentVirtualTime;
+            }
+          } else if (currentVirtualTime >= loopRegion.end || video.currentTime >= video.duration) {
             savedPlayTime = loopRegion.start;
             let targetSourceTime = loopRegion.start;
             for (let c of clips) {
@@ -1375,10 +1465,45 @@
             }
 
             if (currentMode === "A") {
-              if (!e.shiftKey) {
+              const matchedReg = customRegions.find(
+                (r) =>
+                  Math.abs(r.start - clip.start) < 0.1 &&
+                  Math.abs(r.end - clip.end) < 0.1,
+              );
+
+              if (e.shiftKey && matchedReg) {
+                const regIdx = customRegions.indexOf(matchedReg);
+                console.assert(regIdx !== -1, "[Assert] 時間軸片段對應的區間索引無效", matchedReg);
+                if (typeof window.navigateToRegion === "function") {
+                  window.navigateToRegion(matchedReg, regIdx, true);
+                }
+                clips.forEach((c) => {
+                  const m = customRegions.find(
+                    (r) =>
+                      Math.abs(r.start - c.start) < 0.1 &&
+                      Math.abs(r.end - c.end) < 0.1,
+                  );
+                  c.selected = !!(m && Array.isArray(window.loopSequence) && window.loopSequence.some((s) => s.name === m.name));
+                });
+              } else if (!e.shiftKey) {
+                window.loopSequence = [];
+                window.loopSeqIndex = 0;
                 clips.forEach((c) => (c.selected = false));
                 clip.selected = true;
+
+                if (matchedReg) {
+                  activeRegionIndex = customRegions.indexOf(matchedReg);
+                  loopRegion = { start: parseFloat(matchedReg.start), end: parseFloat(matchedReg.end) };
+                  renderRegions();
+                  if (typeof window.updateSheetWindowUI === "function") window.updateSheetWindowUI();
+                  // 譜面自動跳至該區 (有定義位置則跳轉，未定義則維持播放不跳轉)
+                  if (typeof window.jumpToSheetRegion === "function") {
+                    window.jumpToSheetRegion(matchedReg.name, false);
+                  }
+                }
               } else if (loopRegion) {
+                window.loopSequence = [];
+                window.loopSeqIndex = 0;
                 clips.forEach((c) => {
                   if (c.start < loopRegion.end && c.end > loopRegion.start) {
                     c.selected = true;
@@ -1888,12 +2013,25 @@
               document.getElementById("merge-clips-btn").click();
             }
             break;
-          case "shift":
+          case "escape":
+            window.loopSequence = [];
+            window.loopSeqIndex = 0;
             activeRegionIndex = -1;
             loopRegion = null;
             clips.forEach((c) => (c.selected = false));
+            if (sheetWindow && !sheetWindow.closed) {
+              sheetWindow.crossRegionSelected = [];
+            }
+            console.assert(
+              Array.isArray(window.loopSequence) && window.loopSequence.length === 0 && activeRegionIndex === -1,
+              "[Assert] ESC 取消選取狀態未完全清空"
+            );
             renderRegions();
             renderTimeline();
+            if (typeof window.updateSheetWindowUI === "function") window.updateSheetWindowUI();
+            break;
+          case "shift":
+            // 保留 Shift 作為多選修飾鍵，不可在按下 Shift 瞬間清空 loopSequence（取消選取請按 Esc）
             break;
           case "r":
             if (defineRegionBtn) defineRegionBtn.click();
@@ -2115,29 +2253,24 @@
               : "text-yellow-200 hover:text-white"
             : "text-purple-200 hover:text-white";
 
-          btn.className = `px-3 py-1 rounded-full text-xs flex items-center gap-2 cursor-move transition-all ${favBorder} ${bgClass}`;
-          btn.innerHTML = `<span>${reg.name}</span> <span class="${closeClass} font-bold ml-1 cursor-pointer" onclick="event.stopPropagation(); customRegions.splice(${index},1); if(activeRegionIndex===${index})activeRegionIndex=-1; saveState(); renderRegions(); renderTimeline();">×</span>`;
-          btn.onclick = () => {
-            activeRegionIndex = index;
-            savedPlayTime = reg.start;
-            video.currentTime = reg.start;
-            loopRegion = { start: reg.start, end: reg.end };
-            renderTimeline();
-            renderRegions();
+          if (!Array.isArray(window.loopSequence)) {
+            window.loopSequence = [];
+            window.loopSeqIndex = 0;
+          }
+          const seqPos = window.loopSequence.findIndex((s) => s.name === reg.name);
+          const seqRing = seqPos !== -1 ? "ring-2 ring-blue-300 bg-blue-600 hover:bg-blue-500 text-white opacity-100 shadow-md" : "";
+          const seqBadge = seqPos !== -1 ? `<span class="bg-white text-blue-700 font-extrabold px-1.5 rounded-full text-[10px]">${seqPos + 1}</span>` : "";
 
-            // === 新增：確保按下區間後自動播放 ===
-            if (video.paused) {
-              video.play();
+          btn.className = `px-3 py-1 rounded-full text-xs flex items-center gap-2 cursor-move transition-all ${favBorder} ${seqPos !== -1 ? seqRing : bgClass}`;
+          btn.innerHTML = `${seqBadge}<span>${reg.name}</span> <span class="${closeClass} font-bold ml-1 cursor-pointer" onclick="event.stopPropagation(); customRegions.splice(${index},1); if(activeRegionIndex===${index})activeRegionIndex=-1; saveState(); renderRegions(); renderTimeline();">×</span>`;
+          btn.onclick = (e) => {
+            console.assert(reg && typeof reg.start === "number" && typeof reg.end === "number", "[Assert] 點擊的區間資料無效", reg);
+            if (!reg || typeof reg.start !== "number" || typeof reg.end !== "number") return;
+
+            const isShift = !!(e && e.shiftKey);
+            if (typeof window.navigateToRegion === "function") {
+              window.navigateToRegion(reg, index, isShift);
             }
-
-            // 自動平滑捲動到該區間的位置，減去 50px 是為了讓左側保留一點視覺空間避免貼齊邊緣
-            const maxTime = Math.max(duration, ...clips.map((c) => c.end));
-            const contentWidth =
-              document.getElementById("timeline-content").scrollWidth;
-            timelineContainer.scrollTo({
-              left: (reg.start / maxTime) * contentWidth - 50,
-              behavior: "smooth",
-            });
           };
           regionContainer.appendChild(btn);
         });
@@ -5022,6 +5155,24 @@
                   cancelable: true,
                 }),
               );
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              window.loopSequence = [];
+              window.loopSeqIndex = 0;
+              activeRegionIndex = -1;
+              loopRegion = null;
+              clips.forEach((c) => (c.selected = false));
+              if (sheetWindow && !sheetWindow.closed) {
+                sheetWindow.crossRegionSelected = [];
+              }
+              console.assert(
+                Array.isArray(window.loopSequence) && window.loopSequence.length === 0 && activeRegionIndex === -1,
+                "[Assert] 子視窗 ESC 取消選取狀態未完全清空"
+              );
+              renderRegions();
+              renderTimeline();
+              if (typeof window.updateSheetWindowUI === "function") window.updateSheetWindowUI();
+              return;
             } else if (e.key === "Shift") {
               e.preventDefault();
               document.body.dispatchEvent(
@@ -5970,9 +6121,18 @@
           mark.style.left = anchor.xRatio * 100 + "%";
           mark.style.top = anchor.yRatio * 100 + "%";
 
+          const seqPos = Array.isArray(window.loopSequence)
+            ? window.loopSequence.findIndex((s) => s.name === anchor.regionName)
+            : -1;
+          const anchorBlueStyle =
+            seqPos !== -1
+              ? "background-color: #2563eb; border-color: #67e8f9; box-shadow: 0 0 18px rgba(59,130,246,0.95);"
+              : "";
+          const anchorSeqTag = seqPos !== -1 ? `[${seqPos + 1}] ` : "";
+
           mark.innerHTML = `
                 <div style="position: relative; display: inline-block;">
-                    <div class="anchor-label" style="cursor: grab;">♫ ${anchor.regionName}</div>
+                    <div class="anchor-label" style="cursor: grab; ${anchorBlueStyle}">♫ ${anchorSeqTag}${anchor.regionName}</div>
                     <div class="remove-anchor-btn" style="position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.4); z-index: 60; border: 2px solid white;" title="取消此錨點">✕</div>
                 </div>
             `;
@@ -6080,31 +6240,64 @@
             );
             if (regIndex !== -1) {
               const reg = customRegions[regIndex];
-
-              activeRegionIndex = regIndex;
-              savedPlayTime = parseFloat(reg.start);
-              video.currentTime = parseFloat(reg.start);
-              loopRegion = { start: parseFloat(reg.start), end: parseFloat(reg.end) };
-              renderTimeline();
-              renderRegions();
-
-              if (video.paused) {
-                lastSysTime = performance.now();
-                video.play();
+              console.assert(reg && typeof reg.start === "number" && typeof reg.end === "number", "[Assert] 譜面錨點對應區間無效", anchor);
+              const isShift = !!(e && e.shiftKey);
+              if (typeof window.navigateToRegion === "function") {
+                window.navigateToRegion(reg, regIndex, isShift);
               }
-
-              const maxTime = Math.max(duration, ...clips.map((c) => c.end));
-              const contentWidth =
-                document.getElementById("timeline-content").scrollWidth;
-              timelineContainer.scrollTo({
-                left: (reg.start / maxTime) * contentWidth - 50,
-                behavior: "smooth",
-              });
             }
           });
 
           pageData.anchorContainer.appendChild(mark);
         });
+      };
+
+      // 需求 1 核心：若譜面視窗存在且該區間有定義錨點，則捲動至該位置並高亮；若無定義位置，則維持播放不跳轉
+      window.jumpToSheetRegion = function (regionName, alertIfMissing = false) {
+        if (!regionName) return false;
+        if (!sheetWindow || sheetWindow.closed || !sheetWindow.pdfPagesRendered) return false;
+
+        const anchor = pdfAnchors.find((a) => a.regionName === regionName);
+        if (!anchor) {
+          if (alertIfMissing) {
+            sheetWindow.alert("尚未在文件上設定此區間的錨點！請拖曳此按鈕至左側文件上。");
+          }
+          return false;
+        }
+
+        const pageData = sheetWindow.pdfPagesRendered[anchor.pageNum - 1];
+        console.assert(pageData && pageData.container, "[Assert] 找不到對應的譜面頁面容器", anchor);
+        if (!pageData || !pageData.container) return false;
+
+        const container = sheetWindow.document.getElementById("pdf-viewer-container");
+        const wrapper = sheetWindow.document.getElementById("pdf-scale-wrapper");
+        const currentZoom = (wrapper && parseFloat(wrapper.style.zoom)) || 1;
+        const unzoomedY =
+          pageData.container.offsetTop +
+          pageData.container.offsetHeight * anchor.yRatio;
+        const targetY = unzoomedY * currentZoom - container.clientHeight / 3;
+
+        container.scrollTo({
+          top: Math.max(0, targetY),
+          behavior: "smooth",
+        });
+
+        // 使用 Web Animations API 替代 setTimeout 執行高亮脈衝，避免計時器競態
+        const marks = pageData.anchorContainer.querySelectorAll(".anchor-label");
+        marks.forEach((m) => {
+          if (m.textContent.includes(regionName) && m.parentElement) {
+            if (typeof m.parentElement.animate === "function") {
+              m.parentElement.animate(
+                [
+                  { transform: "translate(-50%, -50%) scale(1.6)" },
+                  { transform: "translate(-50%, -50%) scale(1)" },
+                ],
+                { duration: 900, easing: "ease-out" },
+              );
+            }
+          }
+        });
+        return true;
       };
 
       window.updateSheetWindowUI = function () {
@@ -6139,8 +6332,15 @@
 
           const isPlaced = pdfAnchors.some((a) => a.regionName === reg.name);
           const isSelectedCross = sheetWindow.crossRegionSelected && sheetWindow.crossRegionSelected.includes(reg.name);
+          const seqPos = Array.isArray(window.loopSequence)
+            ? window.loopSequence.findIndex((s) => s.name === reg.name)
+            : -1;
           
-          if (isSelectedCross) {
+          if (seqPos !== -1) {
+            btn.style.backgroundColor = "#2563eb";
+            btn.style.borderColor = "#67e8f9";
+            btn.style.boxShadow = "0 0 8px rgba(103,232,249,0.85)";
+          } else if (isSelectedCross) {
             btn.style.backgroundColor = "#3b82f6";
             btn.style.borderColor = "#60a5fa";
             btn.style.boxShadow = "0 0 8px rgba(59,130,246,0.8)";
@@ -6149,10 +6349,12 @@
             btn.style.borderColor = "#34d399";
           }
 
+          const seqTag = seqPos !== -1 ? `[${seqPos + 1}] ` : "";
+
           if (isPlaced) {
-            btn.innerHTML = `<span style="pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex: 1; min-width: 0; margin-right: 4px;">✔ ${reg.name}</span> <div style="display:flex; align-items:center; flex-shrink: 0;"><span class="remove-anchor" style="cursor:pointer; background:rgba(255,255,255,0.25); border-radius:50%; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; font-weight:bold; font-size:10px;" title="取消錨點">✕</span></div>`;
+            btn.innerHTML = `<span style="pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex: 1; min-width: 0; margin-right: 4px;">✔ ${seqTag}${reg.name}</span> <div style="display:flex; align-items:center; flex-shrink: 0;"><span class="remove-anchor" style="cursor:pointer; background:rgba(255,255,255,0.25); border-radius:50%; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; font-weight:bold; font-size:10px;" title="取消錨點">✕</span></div>`;
           } else {
-            btn.innerHTML = `<span style="pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex: 1; min-width: 0;">♫ ${reg.name}</span>`;
+            btn.innerHTML = `<span style="pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex: 1; min-width: 0;">♫ ${seqTag}${reg.name}</span>`;
           }
 
           btn.addEventListener("dragstart", (e) => {
@@ -6181,7 +6383,11 @@
               (r) => r.name === reg.name,
             );
             if (regIndex !== -1) {
+              console.assert(reg && typeof reg.start === "number" && typeof reg.end === "number", "[Assert] 譜面側邊欄區間資料無效", reg);
+
               if (sheetWindow.isCrossRegionMode) {
+                window.loopSequence = [];
+                window.loopSeqIndex = 0;
                 const idx = sheetWindow.crossRegionSelected.indexOf(reg.name);
                 if (idx > -1) {
                   sheetWindow.crossRegionSelected.splice(idx, 1);
@@ -6212,78 +6418,8 @@
                 return;
               }
 
-              activeRegionIndex = regIndex;
-              savedPlayTime = parseFloat(customRegions[regIndex].start);
-              video.currentTime = parseFloat(customRegions[regIndex].start);
-              loopRegion = {
-                start: parseFloat(customRegions[regIndex].start),
-                end: parseFloat(customRegions[regIndex].end),
-              };
-              renderTimeline();
-              renderRegions();
-
-              if (video.paused) {
-                lastSysTime = performance.now();
-                video.play();
-              }
-
-              const maxTime = Math.max(duration, ...clips.map((c) => c.end));
-              const contentWidth =
-                document.getElementById("timeline-content").scrollWidth;
-              timelineContainer.scrollTo({
-                left:
-                  (customRegions[regIndex].start / maxTime) * contentWidth - 50,
-                behavior: "smooth",
-              });
-            }
-
-            const anchor = pdfAnchors.find((a) => a.regionName === reg.name);
-            if (anchor) {
-              const pageData = sheetWindow.pdfPagesRendered[anchor.pageNum - 1];
-              if (pageData) {
-                const container = sheetWindow.document.getElementById(
-                  "pdf-viewer-container",
-                );
-
-                const currentZoom =
-                  parseFloat(
-                    sheetWindow.document.getElementById("pdf-scale-wrapper")
-                      .style.zoom,
-                  ) || 1;
-                const unzoomedY =
-                  pageData.container.offsetTop +
-                  pageData.container.offsetHeight * anchor.yRatio;
-                const targetY =
-                  unzoomedY * currentZoom - container.clientHeight / 3;
-
-                container.scrollTo({
-                  top: Math.max(0, targetY),
-                  behavior: "smooth",
-                });
-
-                const marks =
-                  pageData.anchorContainer.querySelectorAll(".anchor-label");
-                let targetMark = null;
-                marks.forEach((m) => {
-                  if (m.textContent.includes(reg.name))
-                    targetMark = m.parentElement;
-                });
-
-                if (targetMark) {
-                  targetMark.style.transform =
-                    "translate(-50%, -50%) scale(1.6)";
-                  setTimeout(
-                    () =>
-                      (targetMark.style.transform =
-                        "translate(-50%, -50%) scale(1)"),
-                    1000,
-                  );
-                }
-              }
-            } else {
-              sheetWindow.alert(
-                "尚未在文件上設定此區間的錨點！請拖曳此按鈕至左側文件上。",
-              );
+              const isShift = !!(e && e.shiftKey);
+              window.navigateToRegion(reg, regIndex, isShift);
             }
           });
 
@@ -6295,6 +6431,128 @@
         window.renderPdfBoxAnnotations(sheetWindow);
         window.renderPdfLineAnnotations(sheetWindow);
         window.renderPdfArcAnnotations(sheetWindow);
+      };
+
+      // 共用跳轉函式：
+      // - isShift = true：按鈕變藍色並併入 loopSequence，譜面與播放器皆跳轉至該區段，但不開始播放
+      // - isShift = false：清空多片段序列為單段 loop，譜面與播放器皆跳轉至該區段，且直接開始播放
+      window.navigateToRegion = function (reg, regIndex, isShift) {
+        console.assert(reg && typeof reg.start === "number" && typeof reg.end === "number", "[Assert] navigateToRegion 區間資料無效", reg);
+        if (!reg || typeof reg.start !== "number" || typeof reg.end !== "number") return;
+
+        const clickedStart = parseFloat(reg.start);
+        const clickedEnd = parseFloat(reg.end);
+
+        if (isShift) {
+          if (!Array.isArray(window.loopSequence)) {
+            window.loopSequence = [];
+            window.loopSeqIndex = 0;
+          }
+          const existIdx = window.loopSequence.findIndex((s) => s.name === reg.name);
+          if (existIdx === -1) {
+            window.loopSequence.push({
+              name: reg.name,
+              start: clickedStart,
+              end: clickedEnd,
+            });
+          }
+
+          window.loopSeqIndex = 0;
+          const firstSeg = window.loopSequence[0];
+          console.assert(firstSeg && typeof firstSeg.start === "number", "[Assert] loopSequence 首項無效", window.loopSequence);
+
+          // 播放器時間與綠框對齊序列首段起點，確保啟動播放時從第 1 段依序循環至最後一段再回到第 1 段
+          activeRegionIndex = typeof regIndex === "number" && regIndex >= 0
+            ? regIndex
+            : customRegions.findIndex((r) => r.name === reg.name);
+          savedPlayTime = firstSeg.start;
+          loopRegion = { start: firstSeg.start, end: firstSeg.end };
+
+          let targetSourceTime = firstSeg.start;
+          for (let c of clips) {
+            if (firstSeg.start >= c.start && firstSeg.start < c.end) {
+              targetSourceTime = (c.sourceStart || 0) + (firstSeg.start - c.start);
+              break;
+            }
+          }
+          video.currentTime = targetSourceTime;
+          console.assert(
+            Math.abs(savedPlayTime - firstSeg.start) < 0.01 && window.loopSequence.length >= 1,
+            "[Assert] Shift 多選後播放起點未對齊首段",
+            { savedPlayTime, firstSeg, loopSequence: window.loopSequence }
+          );
+
+          renderTimeline();
+          renderRegions();
+          if (typeof window.updateSheetWindowUI === "function") {
+            window.updateSheetWindowUI();
+          }
+
+          // 譜面跳轉到用戶本次 Shift+點擊 的區段
+          if (typeof window.jumpToSheetRegion === "function") {
+            window.jumpToSheetRegion(reg.name, false);
+          }
+
+          // 播放器時間軸也捲動到用戶本次 Shift+點擊 的區段
+          const contentEl = document.getElementById("timeline-content");
+          const maxTime = Math.max(duration, ...clips.map((c) => c.end));
+          if (contentEl && maxTime > 0) {
+            timelineContainer.scrollTo({
+              left: (clickedStart / maxTime) * contentEl.scrollWidth - 50,
+              behavior: "smooth",
+            });
+          }
+
+          // 不開始播放（若原先正在播放則維持暫停）
+          if (!video.paused) {
+            video.pause();
+          }
+          return;
+        }
+
+        // 未按住 Shift：單段 loop，譜面、播放器都跳到該區段，且直接開始播放
+        window.loopSequence = [];
+        window.loopSeqIndex = 0;
+        activeRegionIndex = typeof regIndex === "number" && regIndex >= 0
+          ? regIndex
+          : customRegions.findIndex((r) => r.name === reg.name);
+        savedPlayTime = clickedStart;
+        loopRegion = { start: clickedStart, end: clickedEnd };
+
+        let targetSourceTime = clickedStart;
+        for (let c of clips) {
+          if (clickedStart >= c.start && clickedStart < c.end) {
+            targetSourceTime = (c.sourceStart || 0) + (clickedStart - c.start);
+            break;
+          }
+        }
+        video.currentTime = targetSourceTime;
+
+        renderTimeline();
+        renderRegions();
+        if (typeof window.updateSheetWindowUI === "function") {
+          window.updateSheetWindowUI();
+        }
+
+        if (typeof window.jumpToSheetRegion === "function") {
+          window.jumpToSheetRegion(reg.name, false);
+        }
+
+        const contentEl = document.getElementById("timeline-content");
+        const maxTime = Math.max(duration, ...clips.map((c) => c.end));
+        if (contentEl && maxTime > 0) {
+          timelineContainer.scrollTo({
+            left: (clickedStart / maxTime) * contentEl.scrollWidth - 50,
+            behavior: "smooth",
+          });
+        }
+
+        if (video.paused) {
+          if (typeof lastSysTime !== "undefined") {
+            lastSysTime = performance.now();
+          }
+          video.play();
+        }
       };
     </script>
   </body>

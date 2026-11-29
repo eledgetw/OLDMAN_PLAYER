@@ -114,6 +114,15 @@
             />
           </svg>
         </button>
+        <button
+          type="button"
+          id="multi-select-region-btn"
+          aria-pressed="false"
+          class="px-3 py-1.5 rounded-lg bg-gray-600 hover:bg-gray-500 text-white text-sm font-bold transition-colors whitespace-nowrap"
+          title="多選模式：開啟後連續點擊多個自定義區間，等同 Shift+點擊"
+        >
+          多選
+        </button>
       </div>
       <div
         id="speed-buttons"
@@ -880,6 +889,7 @@
             typeof customRegions !== "undefined"
               ? JSON.parse(JSON.stringify(customRegions))
               : [],
+          pdfAnchors: JSON.parse(JSON.stringify(pdfAnchors || [])),
           pdfTextAnnotations: JSON.parse(
             JSON.stringify(pdfTextAnnotations || []),
           ),
@@ -896,90 +906,117 @@
         historyIndex++;
       }
 
+      // 確保任何會修改自定義區塊的操作前，history 頂端已保存修改前的完整快照
+      function ensureHistoryBaseline() {
+        if (historyIndex < 0 || history.length === 0) {
+          saveState();
+          return;
+        }
+        const cur = history[historyIndex];
+        const curRegionsStr = JSON.stringify((cur && cur.regions) || []);
+        const liveRegionsStr = JSON.stringify(
+          typeof customRegions !== "undefined" ? customRegions : [],
+        );
+        if (curRegionsStr !== liveRegionsStr) {
+          saveState();
+        }
+      }
+
+      function applyHistoryState(state) {
+        if (!state) return;
+        clips = JSON.parse(JSON.stringify(state.clips || state));
+        if (typeof customRegions !== "undefined" && state.regions) {
+          customRegions = JSON.parse(JSON.stringify(state.regions));
+          if (activeRegionIndex >= customRegions.length) {
+            activeRegionIndex = -1;
+          }
+          if (Array.isArray(window.loopSequence)) {
+            window.loopSequence = window.loopSequence.filter((seg) =>
+              customRegions.some((r) => r.name === seg.name),
+            );
+            if (window.loopSeqIndex >= window.loopSequence.length) {
+              window.loopSeqIndex = 0;
+            }
+          }
+        }
+        if (state.pdfAnchors) {
+          pdfAnchors = JSON.parse(JSON.stringify(state.pdfAnchors));
+        }
+        if (state.pdfTextAnnotations) {
+          pdfTextAnnotations = JSON.parse(
+            JSON.stringify(state.pdfTextAnnotations),
+          );
+        }
+        if (state.pdfBoxAnnotations) {
+          pdfBoxAnnotations = JSON.parse(
+            JSON.stringify(state.pdfBoxAnnotations),
+          );
+        }
+        if (state.pdfLineAnnotations) {
+          pdfLineAnnotations = JSON.parse(
+            JSON.stringify(state.pdfLineAnnotations),
+          );
+        }
+        if (state.pdfArcAnnotations) {
+          pdfArcAnnotations = JSON.parse(
+            JSON.stringify(state.pdfArcAnnotations),
+          );
+        }
+        renderRegions();
+        if (sheetWindow && !sheetWindow.closed) {
+          if (typeof window.renderPdfAnchorsInWindow === "function")
+            window.renderPdfAnchorsInWindow(sheetWindow);
+          if (typeof window.renderPdfTextAnnotations === "function")
+            window.renderPdfTextAnnotations(sheetWindow);
+          if (typeof window.renderPdfBoxAnnotations === "function")
+            window.renderPdfBoxAnnotations(sheetWindow);
+          if (typeof window.renderPdfLineAnnotations === "function")
+            window.renderPdfLineAnnotations(sheetWindow);
+          if (typeof window.renderPdfArcAnnotations === "function")
+            window.renderPdfArcAnnotations(sheetWindow);
+          if (typeof window.updateSheetWindowUI === "function")
+            window.updateSheetWindowUI();
+        }
+        renderTimeline();
+      }
+
       function undo() {
         if (historyIndex > 0) {
           historyIndex--;
-          const state = history[historyIndex];
-          clips = JSON.parse(JSON.stringify(state.clips || state));
-          if (typeof customRegions !== "undefined" && state.regions) {
-            customRegions = JSON.parse(JSON.stringify(state.regions));
-            renderRegions();
-          }
-          if (state.pdfTextAnnotations) {
-            pdfTextAnnotations = JSON.parse(
-              JSON.stringify(state.pdfTextAnnotations),
-            );
-          }
-          if (state.pdfBoxAnnotations) {
-            pdfBoxAnnotations = JSON.parse(
-              JSON.stringify(state.pdfBoxAnnotations),
-            );
-          }
-          if (state.pdfLineAnnotations) {
-            pdfLineAnnotations = JSON.parse(
-              JSON.stringify(state.pdfLineAnnotations),
-            );
-          }
-          if (state.pdfArcAnnotations) {
-            pdfArcAnnotations = JSON.parse(
-              JSON.stringify(state.pdfArcAnnotations),
-            );
-          }
-          if (sheetWindow && !sheetWindow.closed) {
-            if (typeof window.renderPdfTextAnnotations === "function")
-              window.renderPdfTextAnnotations(sheetWindow);
-            if (typeof window.renderPdfBoxAnnotations === "function")
-              window.renderPdfBoxAnnotations(sheetWindow);
-            if (typeof window.renderPdfLineAnnotations === "function")
-              window.renderPdfLineAnnotations(sheetWindow);
-            if (typeof window.renderPdfArcAnnotations === "function")
-              window.renderPdfArcAnnotations(sheetWindow);
-          }
-          renderTimeline();
+          applyHistoryState(history[historyIndex]);
         }
       }
 
       function redo() {
         if (historyIndex < history.length - 1) {
           historyIndex++;
-          const state = history[historyIndex];
-          clips = JSON.parse(JSON.stringify(state.clips || state));
-          if (typeof customRegions !== "undefined" && state.regions) {
-            customRegions = JSON.parse(JSON.stringify(state.regions));
-            renderRegions();
-          }
-          if (state.pdfTextAnnotations) {
-            pdfTextAnnotations = JSON.parse(
-              JSON.stringify(state.pdfTextAnnotations),
-            );
-          }
-          if (state.pdfBoxAnnotations) {
-            pdfBoxAnnotations = JSON.parse(
-              JSON.stringify(state.pdfBoxAnnotations),
-            );
-          }
-          if (state.pdfLineAnnotations) {
-            pdfLineAnnotations = JSON.parse(
-              JSON.stringify(state.pdfLineAnnotations),
-            );
-          }
-          if (state.pdfArcAnnotations) {
-            pdfArcAnnotations = JSON.parse(
-              JSON.stringify(state.pdfArcAnnotations),
-            );
-          }
-          if (sheetWindow && !sheetWindow.closed) {
-            if (typeof window.renderPdfTextAnnotations === "function")
-              window.renderPdfTextAnnotations(sheetWindow);
-            if (typeof window.renderPdfBoxAnnotations === "function")
-              window.renderPdfBoxAnnotations(sheetWindow);
-            if (typeof window.renderPdfLineAnnotations === "function")
-              window.renderPdfLineAnnotations(sheetWindow);
-            if (typeof window.renderPdfArcAnnotations === "function")
-              window.renderPdfArcAnnotations(sheetWindow);
-          }
-          renderTimeline();
+          applyHistoryState(history[historyIndex]);
         }
+      }
+
+      window.isMultiSelectRegionMode = false;
+      const multiSelectRegionBtn = document.getElementById(
+        "multi-select-region-btn",
+      );
+      function updateMultiSelectBtnUI() {
+        if (!multiSelectRegionBtn) return;
+        const active = Boolean(window.isMultiSelectRegionMode);
+        multiSelectRegionBtn.setAttribute("aria-pressed", String(active));
+        if (active) {
+          multiSelectRegionBtn.textContent = "多選中";
+          multiSelectRegionBtn.className =
+            "px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold ring-2 ring-blue-300 shadow-md transition-colors whitespace-nowrap";
+        } else {
+          multiSelectRegionBtn.textContent = "多選";
+          multiSelectRegionBtn.className =
+            "px-3 py-1.5 rounded-lg bg-gray-600 hover:bg-gray-500 text-white text-sm font-bold transition-colors whitespace-nowrap";
+        }
+      }
+      if (multiSelectRegionBtn) {
+        multiSelectRegionBtn.addEventListener("click", () => {
+          window.isMultiSelectRegionMode = !window.isMultiSelectRegionMode;
+          updateMultiSelectBtnUI();
+        });
       }
 
       if (undoBtn) undoBtn.addEventListener("click", undo);
@@ -1204,6 +1241,10 @@
               if (data.videoName) {
                 currentVideoName = data.videoName;
                 pendingImportData = data;
+                if (Array.isArray(data.clips) && clips.length === 0) {
+                  clips = data.clips;
+                }
+                saveState();
                 // 若沒有一起拉入影片，才提醒選擇影片
                 if (!videoFile) {
                   setTimeout(() => {
@@ -1632,7 +1673,9 @@
                   Math.abs(r.end - clip.end) < 0.1,
               );
 
-              if (e.shiftKey && matchedReg) {
+              const isMultiClick =
+                !!(e && e.shiftKey) || Boolean(window.isMultiSelectRegionMode);
+              if (isMultiClick && matchedReg) {
                 const regIdx = customRegions.indexOf(matchedReg);
                 console.assert(
                   regIdx !== -1,
@@ -1654,7 +1697,7 @@
                     window.loopSequence.some((s) => s.name === m.name)
                   );
                 });
-              } else if (!e.shiftKey) {
+              } else if (!isMultiClick) {
                 window.loopSequence = [];
                 window.loopSeqIndex = 0;
                 clips.forEach((c) => (c.selected = false));
@@ -2438,6 +2481,34 @@
       regionContainer.className = "flex gap-2 p-2 px-4 flex-wrap mt-auto";
       footer.appendChild(regionContainer);
 
+      window.deleteCustomRegion = function (index) {
+        if (
+          typeof index !== "number" ||
+          index < 0 ||
+          index >= customRegions.length
+        )
+          return;
+        ensureHistoryBaseline();
+        const [removed] = customRegions.splice(index, 1);
+        if (activeRegionIndex === index) {
+          activeRegionIndex = -1;
+          loopRegion = null;
+        } else if (activeRegionIndex > index) {
+          activeRegionIndex--;
+        }
+        if (removed && Array.isArray(window.loopSequence)) {
+          window.loopSequence = window.loopSequence.filter(
+            (s) => s.name !== removed.name,
+          );
+          if (window.loopSeqIndex >= window.loopSequence.length) {
+            window.loopSeqIndex = 0;
+          }
+        }
+        saveState();
+        renderRegions();
+        renderTimeline();
+      };
+
       function renderRegions() {
         regionContainer.innerHTML = "";
 
@@ -2483,6 +2554,7 @@
             btn.classList.remove("border-l-yellow-400");
             const fromIdx = parseInt(e.dataTransfer.getData("text/plain"));
             if (fromIdx !== index) {
+              ensureHistoryBaseline();
               const [moved] = customRegions.splice(fromIdx, 1);
               customRegions.splice(index, 0, moved);
               // 同步更新高亮索引
@@ -2499,6 +2571,7 @@
               ) {
                 activeRegionIndex++;
               }
+              saveState();
               renderRegions();
               renderTimeline();
             }
@@ -2549,7 +2622,14 @@
               : "";
 
           btn.className = `px-3 py-1 rounded-full text-xs flex items-center gap-2 cursor-move transition-all ${favBorder} ${seqPos !== -1 ? seqRing : bgClass}`;
-          btn.innerHTML = `${seqBadge}<span>${reg.name}</span> <span class="${closeClass} font-bold ml-1 cursor-pointer" onclick="event.stopPropagation(); customRegions.splice(${index},1); if(activeRegionIndex===${index})activeRegionIndex=-1; saveState(); renderRegions(); renderTimeline();">×</span>`;
+          btn.innerHTML = `${seqBadge}<span>${reg.name}</span> <span class="region-del-btn ${closeClass} font-bold ml-1 cursor-pointer" title="刪除此區間">×</span>`;
+          const delBtn = btn.querySelector(".region-del-btn");
+          if (delBtn) {
+            delBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              window.deleteCustomRegion(index);
+            });
+          }
           btn.onclick = (e) => {
             console.assert(
               reg &&
@@ -2565,7 +2645,8 @@
             )
               return;
 
-            const isShift = !!(e && e.shiftKey);
+            const isShift =
+              !!(e && e.shiftKey) || Boolean(window.isMultiSelectRegionMode);
             if (typeof window.navigateToRegion === "function") {
               window.navigateToRegion(reg, index, isShift);
             }
@@ -3324,6 +3405,10 @@
               if (data.videoName) {
                 currentVideoName = data.videoName;
                 pendingImportData = data;
+                if (Array.isArray(data.clips) && clips.length === 0) {
+                  clips = data.clips;
+                }
+                saveState();
                 // 若沒有一起拉入影片，才提醒選擇影片
                 if (!videoFile) {
                   setTimeout(() => {
@@ -8169,7 +8254,8 @@
                 "[Assert] 譜面錨點對應區間無效",
                 anchor,
               );
-              const isShift = !!(e && e.shiftKey);
+              const isShift =
+                !!(e && e.shiftKey) || Boolean(window.isMultiSelectRegionMode);
               if (typeof window.navigateToRegion === "function") {
                 window.navigateToRegion(reg, regIndex, isShift);
               }
@@ -8378,7 +8464,8 @@
                 return;
               }
 
-              const isShift = !!(e && e.shiftKey);
+              const isShift =
+                !!(e && e.shiftKey) || Boolean(window.isMultiSelectRegionMode);
               window.navigateToRegion(reg, regIndex, isShift);
             }
           });

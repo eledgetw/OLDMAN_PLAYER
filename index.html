@@ -1185,13 +1185,19 @@
       function updateMultiSelectBtnUI() {
         if (!multiSelectRegionBtn) return;
         const active = Boolean(window.isMultiSelectRegionMode);
+        const langDict =
+          typeof i18nData !== "undefined" && typeof currentLang !== "undefined"
+            ? i18nData[currentLang]
+            : null;
         multiSelectRegionBtn.setAttribute("aria-pressed", String(active));
         if (active) {
-          multiSelectRegionBtn.textContent = "多選中";
+          multiSelectRegionBtn.textContent =
+            (langDict && langDict.multiSelectActive) || "多選中";
           multiSelectRegionBtn.className =
             "hdr-btn bg-blue-600 hover:bg-blue-500 text-white font-bold ring-2 ring-blue-300 shadow-md transition-colors";
         } else {
-          multiSelectRegionBtn.textContent = "多選";
+          multiSelectRegionBtn.textContent =
+            (langDict && langDict.multiSelect) || "多選";
           multiSelectRegionBtn.className =
             "hdr-btn bg-gray-600 hover:bg-gray-500 text-white font-bold transition-colors";
         }
@@ -1199,8 +1205,12 @@
       }
       if (multiSelectRegionBtn) {
         multiSelectRegionBtn.addEventListener("click", () => {
-          window.isMultiSelectRegionMode = !window.isMultiSelectRegionMode;
+          const wasActive = Boolean(window.isMultiSelectRegionMode);
+          window.isMultiSelectRegionMode = !wasActive;
           updateMultiSelectBtnUI();
+          if (wasActive && typeof window.clearRegionSelection === "function") {
+            window.clearRegionSelection();
+          }
         });
       }
 
@@ -3829,6 +3839,9 @@
           promptRegion: "請輸入區域名稱:",
           promptRegionDefault: "區域",
           alertSelect: "請先在時間軸上框選一個範圍！",
+          multiSelect: "多選",
+          multiSelectActive: "多選中",
+          sheetCenter: "置中",
         },
         en: {
           appTitle: "OLDMAN'S Player",
@@ -3854,6 +3867,9 @@
           promptRegion: "Enter region name:",
           promptRegionDefault: "Region",
           alertSelect: "Please select a range on the timeline first!",
+          multiSelect: "Multi",
+          multiSelectActive: "Multi ✓",
+          sheetCenter: "Center",
         },
       };
 
@@ -3879,6 +3895,21 @@
           currentModeText.textContent = i18nData[lang].modeA;
         } else {
           currentModeText.textContent = i18nData[lang].modeB;
+        }
+
+        // 同步更新「多選」按鈕與樂譜視窗「置中」按鈕語言
+        updateMultiSelectBtnUI();
+        if (
+          typeof sheetWindow !== "undefined" &&
+          sheetWindow &&
+          !sheetWindow.closed &&
+          sheetWindow.document
+        ) {
+          const centerBtn =
+            sheetWindow.document.getElementById("zoom-center-btn");
+          if (centerBtn) {
+            centerBtn.textContent = i18nData[lang].sheetCenter;
+          }
         }
 
         // 更新按鈕樣式
@@ -4043,6 +4074,20 @@
         openSheetWindow("popup", pdfToRestore);
       };
 
+      window.dockSheetWindow = function () {
+        const pdfToRestore = lastLoadedPdfData;
+        const oldWin = !isSheetInlineMode ? sheetWindow : null;
+        sheetWindow = null;
+        isSheetInlineMode = false;
+        if (oldWin && !oldWin.closed) {
+          try {
+            oldWin.close();
+          } catch (_) {}
+        }
+        openSheetWindow("split", pdfToRestore);
+        window.focus();
+      };
+
       function openSheetWindow(mode = "split", restorePdfData = null) {
         if (mode === "split") {
           // 若已以內嵌分割模式開啟，直接確保顯示並聚焦
@@ -4106,6 +4151,10 @@
         }
 
         const inlineActionDisplay = isSheetInlineMode ? "inline-flex" : "none";
+        const popupActionDisplay = isSheetInlineMode ? "none" : "inline-flex";
+        const centerBtnLabel =
+          (i18nData[currentLang] && i18nData[currentLang].sheetCenter) ||
+          "置中";
 
         // 寫入樂譜介面 HTML 架構 (包含文字面板、方框面板與觸控手勢容器)
         sheetWindow.document.open();
@@ -4261,23 +4310,22 @@
                         </div>
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
-                            <button class="btn tb-wide-btn" id="zoom-fit-btn" style="background:#10b981;" title="放寬 (適應寬度)">↔</button>
-                            <button class="btn tb-wide-btn" id="zoom-fit-height-btn" style="background:#f59e0b;" title="放直 (適應高度)">↕</button>
-                            <button class="btn tb-wide-btn" id="zoom-center-btn" style="background:#3b82f6;" title="將譜面水平捲動置中">C</button>
+                            <button class="btn tb-wide-btn" id="zoom-center-btn" style="background:#3b82f6;" title="自動調整譜面寬度並置中">${centerBtnLabel}</button>
                         </div>
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
                             <button class="btn" id="export-pdf-btn" title="匯出包含文字與方框標註的新 PDF 檔">PDF</button>
                             <button class="btn tb-icon-btn" id="sheet-popout-btn" style="display:${inlineActionDisplay}; background:#374151;" title="彈出為獨立分頁（雙螢幕用）">↗</button>
+                            <button class="btn tb-icon-btn" id="sheet-dock-btn" style="display:${popupActionDisplay}; background:#374151;" title="恢復左右分割頁面">↙</button>
                             <button class="btn tb-icon-btn" id="sheet-close-split-btn" style="display:${inlineActionDisplay}; background:#374151;" title="關閉右側譜面分割">✕</button>
                         </div>
                     </div>
                     <div class="toolbar-row">
                         <div class="tb-zoom-row">
-                            <button class="btn zoom-preset-btn" data-zoom="0.4" title="縮放至 40%">40%</button>
-                            <button class="btn zoom-preset-btn" data-zoom="0.6" title="縮放至 60%">60%</button>
-                            <button class="btn zoom-preset-btn" data-zoom="0.8" title="縮放至 80%">80%</button>
-                            <button class="btn zoom-preset-btn" data-zoom="1.0" style="background:#2563eb;" title="縮放至 100%">100%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="0.4" title="縮放至 40%（再按一次恢復自動置中）">40%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="0.6" title="縮放至 60%（再按一次恢復自動置中）">60%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="0.8" title="縮放至 80%（再按一次恢復自動置中）">80%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="1.0" title="縮放至 100%（再按一次恢復自動置中）">100%</button>
                             <input type="range" id="zoom-slider" min="0.05" max="2.0" step="0.05" value="1.0">
                             <span id="zoom-display">100%</span>
                         </div>
@@ -4576,6 +4624,10 @@
         const popoutBtn = doc.getElementById("sheet-popout-btn");
         if (popoutBtn) {
           popoutBtn.onclick = () => window.popOutSheetWindow();
+        }
+        const dockBtn = doc.getElementById("sheet-dock-btn");
+        if (dockBtn) {
+          dockBtn.onclick = () => window.dockSheetWindow();
         }
         const closeSplitBtn = doc.getElementById("sheet-close-split-btn");
         if (closeSplitBtn) {
@@ -5346,6 +5398,7 @@
         win.pdfPagesRendered = [];
         let pdfZoom = 1.0;
         let autoFitWidthOnResize = true;
+        let activeZoomPreset = null;
 
         function setPdfZoom(z) {
           pdfZoom = Math.max(0.05, Math.min(2.0, z));
@@ -5356,9 +5409,9 @@
             zoomSlider.value = pdfZoom;
           }
           doc.querySelectorAll(".zoom-preset-btn").forEach((b) => {
-            const targetZoom = parseFloat(b.dataset.zoom);
-            b.style.background =
-              Math.abs(pdfZoom - targetZoom) < 0.015 ? "#2563eb" : "#4b5563";
+            const isSelectedPreset =
+              activeZoomPreset !== null && b.dataset.zoom === activeZoomPreset;
+            b.style.background = isSelectedPreset ? "#2563eb" : "#4b5563";
           });
         }
 
@@ -5409,6 +5462,7 @@
         const zoomSlider = doc.getElementById("zoom-slider");
         if (zoomSlider) {
           zoomSlider.addEventListener("input", (e) => {
+            activeZoomPreset = null;
             autoFitWidthOnResize = false;
             setPdfZoom(parseFloat(e.target.value));
           });
@@ -5416,53 +5470,28 @@
 
         doc.querySelectorAll(".zoom-preset-btn").forEach((btn) => {
           btn.onclick = () => {
-            const targetZoom = parseFloat(btn.dataset.zoom);
-            if (!isNaN(targetZoom)) {
+            const presetKey = btn.dataset.zoom;
+            const targetZoom = parseFloat(presetKey);
+            if (isNaN(targetZoom)) return;
+            if (activeZoomPreset === presetKey) {
+              // 再次點擊同一顆百分比按鈕：恢復自動置中與自適應寬度
+              activeZoomPreset = null;
+              autoFitWidthOnResize = true;
+              applyFitWidthAndCenter(true);
+            } else {
+              activeZoomPreset = presetKey;
               autoFitWidthOnResize = false;
               setPdfZoom(targetZoom);
             }
           };
         });
 
-        const zoomFitBtn = doc.getElementById("zoom-fit-btn");
-        if (zoomFitBtn) {
-          zoomFitBtn.onclick = () => {
-            autoFitWidthOnResize = true;
-            applyFitWidthAndCenter(true);
-          };
-        }
-
-        const zoomFitHeightBtn = doc.getElementById("zoom-fit-height-btn");
-        if (zoomFitHeightBtn) {
-          zoomFitHeightBtn.onclick = () => {
-            if (win.pdfPagesRendered && win.pdfPagesRendered.length > 0) {
-              const pdfViewerContainer = doc.getElementById(
-                "pdf-viewer-container",
-              );
-              const containerHeight = pdfViewerContainer.clientHeight - 45;
-              const originalPageHeight =
-                win.pdfPagesRendered[0].viewport.height;
-              const fitZoom = containerHeight / originalPageHeight;
-              setPdfZoom(fitZoom);
-            }
-          };
-        }
-
         const zoomCenterBtn = doc.getElementById("zoom-center-btn");
         if (zoomCenterBtn) {
           zoomCenterBtn.onclick = () => {
-            const pdfViewerContainer = doc.getElementById(
-              "pdf-viewer-container",
-            );
-            if (!pdfViewerContainer) return;
-            const maxScrollLeft =
-              pdfViewerContainer.scrollWidth - pdfViewerContainer.clientWidth;
-            if (maxScrollLeft > 0) {
-              pdfViewerContainer.scrollTo({
-                left: maxScrollLeft / 2,
-                behavior: "smooth",
-              });
-            }
+            activeZoomPreset = null;
+            autoFitWidthOnResize = true;
+            applyFitWidthAndCenter(true);
           };
         }
 
@@ -5471,6 +5500,7 @@
           (e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
+              activeZoomPreset = null;
               autoFitWidthOnResize = false;
               const delta = e.deltaY > 0 ? -0.1 : 0.1;
               setPdfZoom(pdfZoom + delta);
@@ -5500,6 +5530,7 @@
           (e) => {
             if (e.touches.length === 2) {
               e.preventDefault();
+              activeZoomPreset = null;
               autoFitWidthOnResize = false;
               const currentDist = Math.hypot(
                 e.touches[0].pageX - e.touches[1].pageX,
@@ -5845,6 +5876,7 @@
         async function loadPdfInWindow(w, data) {
           const d = w.document;
           d.getElementById("pdf-placeholder").style.display = "none";
+          activeZoomPreset = null;
           autoFitWidthOnResize = true;
 
           if (typeof data === "string") {
@@ -6047,8 +6079,7 @@
               updatePageIndicator();
             }
 
-            const zoomFitBtn = d.getElementById("zoom-fit-btn");
-            if (zoomFitBtn) zoomFitBtn.click();
+            applyFitWidthAndCenter(false);
           } catch (error) {
             console.error("Error rendering PDF:", error);
           }

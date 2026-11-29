@@ -23,6 +23,180 @@
         border: 2px solid #3b82f6;
         background-color: rgba(59, 130, 246, 0.5);
       }
+      body.multi-select-lock-delete .region-del-btn {
+        opacity: 0.15;
+        pointer-events: none;
+      }
+      #player-header {
+        container-type: inline-size;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        overflow: hidden;
+      }
+      #player-header .hdr-group {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        flex-shrink: 1;
+      }
+      #player-header .hdr-btn {
+        height: 30px;
+        padding: 0 9px;
+        font-size: 12px;
+        line-height: 1;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        flex-shrink: 1;
+        min-width: 0;
+      }
+      #player-header .hdr-icon-btn {
+        height: 30px;
+        width: 30px;
+        padding: 0;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 1;
+        min-width: 24px;
+      }
+      #player-header .hdr-icon-btn svg {
+        width: 16px;
+        height: 16px;
+      }
+      #player-header .hdr-speed-btn {
+        height: 26px;
+        padding: 0 7px;
+        font-size: 12px;
+        line-height: 1;
+        border-radius: 5px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        flex-shrink: 1;
+        min-width: 0;
+      }
+      #player-header .hdr-pitch-btn {
+        height: 24px;
+        padding: 0 6px;
+        font-size: 11px;
+        line-height: 1;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        flex-shrink: 1;
+        min-width: 0;
+      }
+      #player-header #pitch-display {
+        font-size: 12px;
+        padding: 0 4px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      #player-header .hdr-lang-btn {
+        height: 28px;
+        padding: 0 8px;
+        font-size: 12px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        flex-shrink: 1;
+        min-width: 0;
+      }
+      @container (max-width: 720px) {
+        #player-header {
+          gap: 4px;
+          padding: 5px 6px;
+        }
+        #player-header .hdr-group {
+          gap: 2px;
+        }
+        #player-header .hdr-btn {
+          height: 26px;
+          padding: 0 6px;
+          font-size: 11px;
+        }
+        #player-header .hdr-icon-btn {
+          height: 26px;
+          width: 26px;
+          min-width: 22px;
+        }
+        #player-header .hdr-icon-btn svg {
+          width: 14px;
+          height: 14px;
+        }
+        #player-header .hdr-speed-btn {
+          height: 24px;
+          padding: 0 5px;
+          font-size: 11px;
+        }
+        #player-header .hdr-pitch-btn {
+          height: 22px;
+          padding: 0 4px;
+          font-size: 10px;
+        }
+        #player-header #pitch-display {
+          font-size: 11px;
+          padding: 0 3px;
+        }
+        #player-header .hdr-lang-btn {
+          height: 24px;
+          padding: 0 6px;
+          font-size: 11px;
+        }
+      }
+      @container (max-width: 540px) {
+        #player-header {
+          gap: 2px;
+          padding: 4px 4px;
+        }
+        #player-header .hdr-btn {
+          height: 24px;
+          padding: 0 4px;
+          font-size: 10px;
+        }
+        #player-header .hdr-icon-btn {
+          height: 24px;
+          width: 22px;
+          min-width: 20px;
+        }
+        #player-header .hdr-icon-btn svg {
+          width: 12px;
+          height: 12px;
+        }
+        #player-header .hdr-speed-btn {
+          height: 22px;
+          padding: 0 3px;
+          font-size: 10px;
+        }
+        #player-header .hdr-pitch-btn {
+          height: 20px;
+          padding: 0 3px;
+          font-size: 10px;
+        }
+        #player-header #pitch-display {
+          font-size: 10px;
+          padding: 0 2px;
+        }
+        #player-header .hdr-lang-btn {
+          height: 22px;
+          padding: 0 4px;
+          font-size: 10px;
+        }
+      }
     </style>
   </head>
   <body
@@ -34,9 +208,10 @@
     >
     <!-- 頂部導覽與控制區 -->
     <header
-      class="bg-gray-800 p-4 flex flex-wrap gap-4 items-center border-b border-gray-700 shadow-md z-10"
+      id="player-header"
+      class="bg-gray-800 border-b border-gray-700 shadow-md z-10 flex-shrink-0"
     >
-      <div class="flex items-center gap-2">
+      <div class="hdr-group">
         <input type="file" id="video-upload" accept="video/*" class="hidden" />
         <input
           type="file"
@@ -48,7 +223,7 @@
         <button
           id="import-btn"
           data-i18n="import"
-          class="bg-red-600 hover:bg-red-500 text-white px-3 py-1 rounded-lg text-sm transition-colors"
+          class="hdr-btn bg-red-600 hover:bg-red-500 text-white font-bold transition-colors"
           onclick="document.getElementById('import-input').click()"
         >
           匯入
@@ -56,18 +231,17 @@
         <button
           id="export-btn"
           data-i18n="export"
-          class="bg-green-700 hover:bg-green-600 text-white px-3 py-1 rounded-lg text-sm"
+          class="hdr-btn bg-green-700 hover:bg-green-600 text-white font-bold transition-colors"
         >
           匯出
         </button>
         <button
           id="save-json-btn"
           onclick="document.getElementById('export-btn').click()"
-          class="p-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+          class="hdr-icon-btn bg-blue-600 hover:bg-blue-500 text-white transition-colors"
           title="儲存 (Ctrl+S)"
         >
           <svg
-            class="w-5 h-5 text-white"
             fill="currentColor"
             viewBox="0 0 24 24"
           >
@@ -78,11 +252,10 @@
         </button>
         <button
           id="undo-btn"
-          class="p-2 rounded-lg bg-gray-600 hover:bg-gray-500 text-white transition-colors"
+          class="hdr-icon-btn bg-gray-600 hover:bg-gray-500 text-white transition-colors"
           title="上一動 (Ctrl+Z)"
         >
           <svg
-            class="w-5 h-5"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -97,11 +270,10 @@
         </button>
         <button
           id="redo-btn"
-          class="p-2 rounded-lg bg-gray-600 hover:bg-gray-500 text-white transition-colors"
+          class="hdr-icon-btn bg-gray-600 hover:bg-gray-500 text-white transition-colors"
           title="下一動 (Ctrl+Y)"
         >
           <svg
-            class="w-5 h-5"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -118,7 +290,7 @@
           type="button"
           id="multi-select-region-btn"
           aria-pressed="false"
-          class="px-3 py-1.5 rounded-lg bg-gray-600 hover:bg-gray-500 text-white text-sm font-bold transition-colors whitespace-nowrap"
+          class="hdr-btn bg-gray-600 hover:bg-gray-500 text-white font-bold transition-colors"
           title="多選模式：開啟後連續點擊多個自定義區間，等同 Shift+點擊"
         >
           多選
@@ -126,42 +298,31 @@
       </div>
       <div
         id="speed-buttons"
-        class="flex items-center gap-1 bg-gray-700 p-1 rounded-lg"
-      >
-        <span id="speed-display" class="text-xs font-mono px-2">1.0x</span>
-        <input
-          type="range"
-          id="speed-slider"
-          min="0.1"
-          max="4"
-          step="0.1"
-          value="1"
-          class="w-16 h-1 accent-blue-500"
-        />
-      </div>
+        class="hdr-group bg-gray-700 p-0.5 rounded-lg"
+      ></div>
       <div
         id="pitch-controls"
-        class="flex items-center gap-1 bg-gray-700 p-1 rounded-lg border border-gray-600"
+        class="hdr-group bg-gray-700 p-0.5 rounded-lg border border-gray-600"
       >
         <button
           type="button"
           id="pitch-down-btn"
           onclick="adjustPitch(-1)"
-          class="px-2 py-1 rounded bg-gray-800 hover:bg-blue-600 text-xs font-bold transition-colors"
+          class="hdr-pitch-btn bg-gray-800 hover:bg-blue-600 font-bold transition-colors"
           title="降半音 (-1)"
         >
           -1
         </button>
         <span
           id="pitch-display"
-          class="text-xs font-mono px-2 text-amber-300 font-bold"
-          >0 st</span
+          class="font-mono text-amber-300 font-bold"
+          >0 ♫</span
         >
         <button
           type="button"
           id="pitch-up-btn"
           onclick="adjustPitch(1)"
-          class="px-2 py-1 rounded bg-gray-800 hover:bg-blue-600 text-xs font-bold transition-colors"
+          class="hdr-pitch-btn bg-gray-800 hover:bg-blue-600 font-bold transition-colors"
           title="升半音 (+1)"
         >
           +1
@@ -170,25 +331,25 @@
           type="button"
           id="pitch-reset-btn"
           onclick="setPitchSemitones(0)"
-          class="px-2 py-1 rounded bg-gray-800 hover:bg-gray-600 text-xs transition-colors"
+          class="hdr-pitch-btn bg-gray-800 hover:bg-gray-600 transition-colors"
           title="重設音高 (0 半音)"
         >
           0
         </button>
       </div>
       <div
-        class="ml-auto flex bg-gray-700 rounded-lg overflow-hidden border border-gray-600"
+        class="ml-auto flex flex-nowrap bg-gray-700 rounded-lg overflow-hidden border border-gray-600 flex-shrink-0"
       >
         <button
           id="lang-tw"
-          class="px-3 py-1 text-sm bg-blue-600 text-white font-bold transition-colors"
+          class="hdr-lang-btn bg-blue-600 text-white font-bold transition-colors"
           onclick="setLang('tw')"
         >
-          中文
+          中
         </button>
         <button
           id="lang-en"
-          class="px-3 py-1 text-sm text-gray-300 hover:bg-gray-600 font-bold transition-colors"
+          class="hdr-lang-btn text-gray-300 hover:bg-gray-600 font-bold transition-colors"
           onclick="setLang('en')"
         >
           ENG
@@ -994,6 +1155,29 @@
         }
       }
 
+      function syncMultiSelectDeleteLockUI() {
+        const isShiftDown =
+          typeof shiftTapState !== "undefined" && Boolean(shiftTapState.isDown);
+        const lockDelete = Boolean(
+          window.isMultiSelectRegionMode || isShiftDown,
+        );
+        if (document.body) {
+          document.body.classList.toggle("multi-select-lock-delete", lockDelete);
+        }
+        if (
+          typeof sheetWindow !== "undefined" &&
+          sheetWindow &&
+          !sheetWindow.closed &&
+          sheetWindow.document &&
+          sheetWindow.document.body
+        ) {
+          sheetWindow.document.body.classList.toggle(
+            "multi-select-lock-delete",
+            lockDelete,
+          );
+        }
+      }
+
       window.isMultiSelectRegionMode = false;
       const multiSelectRegionBtn = document.getElementById(
         "multi-select-region-btn",
@@ -1005,12 +1189,13 @@
         if (active) {
           multiSelectRegionBtn.textContent = "多選中";
           multiSelectRegionBtn.className =
-            "px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold ring-2 ring-blue-300 shadow-md transition-colors whitespace-nowrap";
+            "hdr-btn bg-blue-600 hover:bg-blue-500 text-white font-bold ring-2 ring-blue-300 shadow-md transition-colors";
         } else {
           multiSelectRegionBtn.textContent = "多選";
           multiSelectRegionBtn.className =
-            "px-3 py-1.5 rounded-lg bg-gray-600 hover:bg-gray-500 text-white text-sm font-bold transition-colors whitespace-nowrap";
+            "hdr-btn bg-gray-600 hover:bg-gray-500 text-white font-bold transition-colors";
         }
+        syncMultiSelectDeleteLockUI();
       }
       if (multiSelectRegionBtn) {
         multiSelectRegionBtn.addEventListener("click", () => {
@@ -1408,6 +1593,11 @@
               }
             }
 
+            // 無論是否選取區間，播放進入已定義區間時自動高亮按鈕並同步跳轉譜面；未定義區間不跳轉
+            if (typeof window.syncPlaybackRegionFollow === "function") {
+              window.syncPlaybackRegionFollow(savedPlayTime);
+            }
+
             // 到底強制暫停
             if (savedPlayTime >= duration) {
               savedPlayTime = duration;
@@ -1515,7 +1705,9 @@
         }
 
         const regIdx = customRegions.findIndex((r) => r.name === nextSeg.name);
-        if (regIdx !== -1 && activeRegionIndex !== regIdx) {
+        if (regIdx !== -1) {
+          lastSyncedPlayRegionIndex = regIdx;
+          newlyEnteredRegionIndex = regIdx;
           activeRegionIndex = regIdx;
           renderRegions();
         }
@@ -1526,29 +1718,123 @@
         return true;
       };
 
+      // 播放進度自動追蹤自定義區間（無論有無選取 loop，只要播放中進入已定義區間就高亮按鈕並跳轉譜面；未定義區間不跳轉）
+      let lastSyncedPlayRegionIndex = -1;
+      let newlyEnteredRegionIndex = -1;
+
+      function findRegionIndexAtTime(currentVirtualTime) {
+        if (!Array.isArray(customRegions) || customRegions.length === 0) {
+          return -1;
+        }
+        // 多重選取播放時優先鎖定當前 loopSequence 段落，避免重疊區間搶焦點
+        if (
+          Array.isArray(window.loopSequence) &&
+          window.loopSequence.length > 0
+        ) {
+          const seqIdx =
+            typeof window.loopSeqIndex === "number" &&
+            window.loopSeqIndex >= 0 &&
+            window.loopSeqIndex < window.loopSequence.length
+              ? window.loopSeqIndex
+              : 0;
+          const seg = window.loopSequence[seqIdx];
+          if (
+            seg &&
+            currentVirtualTime >= seg.start - 0.05 &&
+            currentVirtualTime < seg.end + 0.05
+          ) {
+            const matchedSeqIdx = customRegions.findIndex(
+              (r) => r.name === seg.name,
+            );
+            if (matchedSeqIdx !== -1) return matchedSeqIdx;
+          }
+        }
+
+        // 一般播放或單段播放：尋找包含目前時間點的已定義區間（重疊時取最精細、長度最短者）
+        let bestIdx = -1;
+        let bestLen = Infinity;
+        for (let i = 0; i < customRegions.length; i++) {
+          const r = customRegions[i];
+          if (!r) continue;
+          const s = parseFloat(r.start);
+          const e = parseFloat(r.end);
+          if (isNaN(s) || isNaN(e) || e <= s) continue;
+          if (currentVirtualTime >= s && currentVirtualTime < e) {
+            const len = e - s;
+            if (len < bestLen) {
+              bestLen = len;
+              bestIdx = i;
+            }
+          }
+        }
+        return bestIdx;
+      }
+
+      window.syncPlaybackRegionFollow = function (currentVirtualTime) {
+        if (video.paused || video.seeking) return;
+        const matchedIdx = findRegionIndexAtTime(currentVirtualTime);
+        if (matchedIdx === lastSyncedPlayRegionIndex) return;
+
+        lastSyncedPlayRegionIndex = matchedIdx;
+
+        // 播放到未定義區間：不跳轉譜面；若非鎖定在單段選取中則取消按鈕高亮
+        if (matchedIdx === -1) {
+          if (
+            (!Array.isArray(window.loopSequence) ||
+              window.loopSequence.length === 0) &&
+            !loopRegion &&
+            activeRegionIndex !== -1
+          ) {
+            activeRegionIndex = -1;
+            renderRegions();
+          }
+          return;
+        }
+
+        const matchedReg = customRegions[matchedIdx];
+        if (!matchedReg) return;
+
+        newlyEnteredRegionIndex = matchedIdx;
+        if (activeRegionIndex !== matchedIdx) {
+          activeRegionIndex = matchedIdx;
+        }
+        renderRegions();
+
+        if (typeof window.jumpToSheetRegion === "function") {
+          window.jumpToSheetRegion(matchedReg.name, false);
+        }
+      };
+
+      video.addEventListener("pause", () => {
+        lastSyncedPlayRegionIndex = -1;
+      });
+      video.addEventListener("seeked", () => {
+        lastSyncedPlayRegionIndex = -1;
+      });
+
       // 移除原生 timeupdate 的時間軸強制連動，完全由虛擬播放引擎 (virtualPlayEngine) 接管
-      // 新增平板背景執行防護：當主頁在背景時 requestAnimationFrame 會暫停，改由 timeupdate 接手維持循環播放
+      // 新增平板背景執行防護：當主頁在背景時 requestAnimationFrame 會暫停，改由 timeupdate 接手維持循環播放與區間追蹤
       video.addEventListener("timeupdate", () => {
         if (!duration || video.seeking) return;
+
+        // 透過當前影片真實硬體時間，反推全局虛擬時間
+        let currentVirtualTime = savedPlayTime;
+        for (let c of clips) {
+          const sStart = c.sourceStart || 0;
+          if (
+            video.currentTime >= sStart &&
+            video.currentTime <= sStart + (c.end - c.start)
+          ) {
+            currentVirtualTime = c.start + (video.currentTime - sStart);
+            break;
+          }
+        }
 
         if (
           (Array.isArray(window.loopSequence) &&
             window.loopSequence.length > 0) ||
           (loopRegion && loopRegion.start !== loopRegion.end)
         ) {
-          // 透過當前影片真實硬體時間，反推全局虛擬時間
-          let currentVirtualTime = savedPlayTime;
-          for (let c of clips) {
-            const sStart = c.sourceStart || 0;
-            if (
-              video.currentTime >= sStart &&
-              video.currentTime <= sStart + (c.end - c.start)
-            ) {
-              currentVirtualTime = c.start + (video.currentTime - sStart);
-              break;
-            }
-          }
-
           if (
             Array.isArray(window.loopSequence) &&
             window.loopSequence.length > 0
@@ -1575,15 +1861,23 @@
             // 如果在正常播放中且未到底，由影片進度持續強刷虛擬時間，防止切換視窗時間凍結
             savedPlayTime = currentVirtualTime;
           }
+        } else if (!video.paused) {
+          savedPlayTime = currentVirtualTime;
+        }
+
+        if (!video.paused && typeof window.syncPlaybackRegionFollow === "function") {
+          window.syncPlaybackRegionFollow(savedPlayTime);
         }
       });
 
       // 播放速度調整
-      speedSlider.addEventListener("input", (e) => {
-        const speed = parseFloat(e.target.value);
-        video.playbackRate = speed;
-        speedDisplay.textContent = speed.toFixed(1) + "x";
-      });
+      if (speedSlider) {
+        speedSlider.addEventListener("input", (e) => {
+          const speed = parseFloat(e.target.value);
+          video.playbackRate = speed;
+          if (speedDisplay) speedDisplay.textContent = speed.toFixed(1) + "x";
+        });
+      }
 
       // --- 時間軸互動與渲染 ---
 
@@ -2073,18 +2367,18 @@
       function updateSpeed(speed) {
         speed = Math.max(0.1, Math.min(speed, 4));
         video.playbackRate = speed;
-        speedSlider.value = speed;
-        speedDisplay.textContent = speed.toFixed(1) + "x";
+        if (speedSlider) speedSlider.value = speed;
+        if (speedDisplay) speedDisplay.textContent = speed.toFixed(1) + "x";
 
         // 同步更新速度按鈕的 UI 選取狀態
         const formattedSpeed = speed.toFixed(1);
         document.querySelectorAll(".speed-btn").forEach((btn) => {
           if (btn.dataset.speed === formattedSpeed) {
             btn.className =
-              "speed-btn px-3 py-1.5 mx-0.5 rounded-lg text-sm font-bold transition-all border bg-blue-600 border-blue-400 text-white";
+              "speed-btn hdr-speed-btn font-bold transition-all border bg-blue-600 border-blue-400 text-white";
           } else {
             btn.className =
-              "speed-btn px-3 py-1.5 mx-0.5 rounded-lg text-sm font-bold transition-all border border-gray-600 bg-gray-700 text-gray-300 hover:bg-blue-500 hover:text-white";
+              "speed-btn hdr-speed-btn font-bold transition-all border border-gray-600 bg-gray-700 text-gray-300 hover:bg-blue-500 hover:text-white";
           }
         });
 
@@ -2103,6 +2397,8 @@
       window.clearRegionSelection = function () {
         window.loopSequence = [];
         window.loopSeqIndex = 0;
+        window.lastShiftRegionIndex = -1;
+        lastSyncedPlayRegionIndex = -1;
         activeRegionIndex = -1;
         loopRegion = null;
         clips.forEach((c) => (c.selected = false));
@@ -2169,6 +2465,7 @@
               if (!e.repeat && !shiftTapState.isDown) {
                 shiftTapState.isDown = true;
                 shiftTapState.armed = true;
+                syncMultiSelectDeleteLockUI();
               }
             } else {
               disarmShiftTap();
@@ -2190,6 +2487,7 @@
             const shouldCancel = shiftTapState.armed;
             shiftTapState.isDown = false;
             shiftTapState.armed = false;
+            syncMultiSelectDeleteLockUI();
             if (
               shouldCancel &&
               !isEditableShiftTarget(e.target) &&
@@ -2204,6 +2502,7 @@
         targetWin.addEventListener("blur", () => {
           shiftTapState.isDown = false;
           shiftTapState.armed = false;
+          syncMultiSelectDeleteLockUI();
         });
       }
 
@@ -2593,10 +2892,10 @@
 
           const bgClass = isContained
             ? isActive
-              ? "bg-yellow-400 ring-2 ring-white shadow-lg scale-105 text-gray-900"
+              ? "bg-yellow-400 ring-2 ring-white shadow-lg scale-110 -translate-y-0.5 text-gray-900 font-bold"
               : "bg-yellow-600 hover:bg-yellow-500 opacity-80 text-white"
             : isActive
-              ? "bg-purple-400 ring-2 ring-white shadow-lg scale-105"
+              ? "bg-purple-400 ring-2 ring-white shadow-lg scale-110 -translate-y-0.5 font-bold"
               : "bg-purple-600 hover:bg-purple-500 opacity-80";
 
           const closeClass = isContained
@@ -2614,7 +2913,9 @@
           );
           const seqRing =
             seqPos !== -1
-              ? "ring-2 ring-blue-300 bg-blue-600 hover:bg-blue-500 text-white opacity-100 shadow-md"
+              ? isActive
+                ? "ring-2 ring-white bg-blue-400 hover:bg-blue-400 text-white opacity-100 shadow-[0_0_12px_rgba(96,165,250,0.95)] scale-110 -translate-y-0.5 font-bold"
+                : "ring-2 ring-blue-300 bg-blue-600 hover:bg-blue-500 text-white opacity-100 shadow-md"
               : "";
           const seqBadge =
             seqPos !== -1
@@ -2622,10 +2923,31 @@
               : "";
 
           btn.className = `px-3 py-1 rounded-full text-xs flex items-center gap-2 cursor-move transition-all ${favBorder} ${seqPos !== -1 ? seqRing : bgClass}`;
+          if (
+            typeof newlyEnteredRegionIndex !== "undefined" &&
+            newlyEnteredRegionIndex === index &&
+            typeof btn.animate === "function"
+          ) {
+            btn.animate(
+              [
+                { transform: "scale(1) translateY(0)" },
+                { transform: "scale(1.18) translateY(-3px)" },
+                { transform: "scale(1.1) translateY(-2px)" },
+              ],
+              { duration: 240, easing: "ease-out" },
+            );
+          }
           btn.innerHTML = `${seqBadge}<span>${reg.name}</span> <span class="region-del-btn ${closeClass} font-bold ml-1 cursor-pointer" title="刪除此區間">×</span>`;
           const delBtn = btn.querySelector(".region-del-btn");
           if (delBtn) {
             delBtn.addEventListener("click", (e) => {
+              if (
+                e.shiftKey ||
+                window.isMultiSelectRegionMode ||
+                shiftTapState.isDown
+              ) {
+                return; // 多選模式或按住 Shift 時停用 × 刪除，讓點擊直接選取該區間
+              }
               e.stopPropagation();
               window.deleteCustomRegion(index);
             });
@@ -2653,6 +2975,7 @@
           };
           regionContainer.appendChild(btn);
         });
+        newlyEnteredRegionIndex = -1;
         if (typeof window.updateSheetWindowUI === "function") {
           window.updateSheetWindowUI();
         }
@@ -3464,12 +3787,12 @@
 
       // 產生播放速度按鈕
       const speedButtonsContainer = document.getElementById("speed-buttons");
-      [0.5, 0.8, 1.0, 2.0, 3.0].forEach((s) => {
+      [0.3, 0.5, 0.8, 1.0].forEach((s) => {
         const btn = document.createElement("button");
         btn.className =
-          "speed-btn px-3 py-1.5 mx-0.5 rounded-lg text-sm font-bold transition-all border border-gray-600 bg-gray-700 text-gray-300 hover:bg-blue-500 hover:text-white";
+          "speed-btn hdr-speed-btn font-bold transition-all border border-gray-600 bg-gray-700 text-gray-300 hover:bg-blue-500 hover:text-white";
         btn.dataset.speed = s.toFixed(1);
-        btn.textContent = s.toFixed(1) + "x";
+        btn.textContent = s.toFixed(1) + "X";
         btn.onclick = () => updateSpeed(s);
         speedButtonsContainer.appendChild(btn);
       });
@@ -3563,14 +3886,14 @@
         const btnEn = document.getElementById("lang-en");
         if (lang === "tw") {
           btnTw.className =
-            "px-3 py-1 text-sm bg-blue-600 text-white font-bold transition-colors";
+            "hdr-lang-btn bg-blue-600 text-white font-bold transition-colors";
           btnEn.className =
-            "px-3 py-1 text-sm text-gray-300 hover:bg-gray-600 font-bold transition-colors";
+            "hdr-lang-btn text-gray-300 hover:bg-gray-600 font-bold transition-colors";
         } else {
           btnEn.className =
-            "px-3 py-1 text-sm bg-blue-600 text-white font-bold transition-colors";
+            "hdr-lang-btn bg-blue-600 text-white font-bold transition-colors";
           btnTw.className =
-            "px-3 py-1 text-sm text-gray-300 hover:bg-gray-600 font-bold transition-colors";
+            "hdr-lang-btn text-gray-300 hover:bg-gray-600 font-bold transition-colors";
         }
       }
 
@@ -3838,6 +4161,8 @@
                     }
                     .region-btn { background-color: #9333ea; color: white; padding: 4px 10px; border-radius: 9999px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; cursor: grab; opacity: 0.9; border: 1px solid #facc15; box-shadow: 0 2px 4px rgba(0,0,0,0.2); user-select: none; }
                     .region-btn:hover { opacity: 1; background-color: #7e22ce; }
+                    body.multi-select-lock-delete .remove-anchor,
+                    body.multi-select-lock-delete .remove-anchor-btn { opacity: 0.15 !important; pointer-events: none !important; }
                     .anchor-mark { position: absolute; transform: translate(-50%, -50%) scale(var(--anchor-scale, 1)); cursor: pointer; transition: transform 0.2s; pointer-events: auto; }
                     .anchor-mark:hover { transform: translate(-50%, -50%) scale(calc(var(--anchor-scale, 1) * 1.15)); z-index: 50; }
                     .anchor-label { background-color:#9333ea; border:4px solid #facc15; color:white; font-size:36px; padding:8px 24px; border-radius:9999px; white-space:nowrap; box-shadow:0 8px 12px rgba(0,0,0,0.3); font-weight: bold; }
@@ -4245,6 +4570,7 @@
         });
         syncFileHandleToSheetWindow(win);
         attachShiftTapCancel(win);
+        syncMultiSelectDeleteLockUI();
 
         const doc = win.document;
         const popoutBtn = doc.getElementById("sheet-popout-btn");
@@ -8225,7 +8551,12 @@
 
           // 點擊 PDF 上的錨點，讓主程式影片跳轉或刪除錨點
           mark.addEventListener("click", (e) => {
-            if (e.target.classList.contains("remove-anchor-btn")) {
+            if (
+              e.target.classList.contains("remove-anchor-btn") &&
+              !e.shiftKey &&
+              !window.isMultiSelectRegionMode &&
+              !shiftTapState.isDown
+            ) {
               const idx = pdfAnchors.findIndex(
                 (a) => a.regionName === anchor.regionName,
               );
@@ -8355,11 +8686,12 @@
         list.innerHTML = "";
         if (topContainer) list.appendChild(topContainer);
 
-        customRegions.forEach((reg) => {
+        customRegions.forEach((reg, idx) => {
           const btn = sheetWindow.document.createElement("div");
           btn.className = "region-btn";
           btn.draggable = true;
 
+          const isActivePlaying = activeRegionIndex === idx;
           const isPlaced = pdfAnchors.some((a) => a.regionName === reg.name);
           const isSelectedCross =
             sheetWindow.crossRegionSelected &&
@@ -8369,16 +8701,28 @@
             : -1;
 
           if (seqPos !== -1) {
-            btn.style.backgroundColor = "#2563eb";
-            btn.style.borderColor = "#67e8f9";
-            btn.style.boxShadow = "0 0 8px rgba(103,232,249,0.85)";
+            btn.style.backgroundColor = isActivePlaying ? "#3b82f6" : "#2563eb";
+            btn.style.borderColor = isActivePlaying ? "#ffffff" : "#67e8f9";
+            btn.style.boxShadow = isActivePlaying
+              ? "0 0 12px rgba(255,255,255,0.9)"
+              : "0 0 8px rgba(103,232,249,0.85)";
+            if (isActivePlaying) btn.style.transform = "scale(1.05)";
           } else if (isSelectedCross) {
             btn.style.backgroundColor = "#3b82f6";
             btn.style.borderColor = "#60a5fa";
             btn.style.boxShadow = "0 0 8px rgba(59,130,246,0.8)";
           } else if (isPlaced) {
-            btn.style.backgroundColor = "#059669";
-            btn.style.borderColor = "#34d399";
+            btn.style.backgroundColor = isActivePlaying ? "#10b981" : "#059669";
+            btn.style.borderColor = isActivePlaying ? "#ffffff" : "#34d399";
+            if (isActivePlaying) {
+              btn.style.boxShadow = "0 0 12px rgba(255,255,255,0.85)";
+              btn.style.transform = "scale(1.05)";
+            }
+          } else if (isActivePlaying) {
+            btn.style.backgroundColor = "#a855f7";
+            btn.style.borderColor = "#ffffff";
+            btn.style.boxShadow = "0 0 12px rgba(255,255,255,0.85)";
+            btn.style.transform = "scale(1.05)";
           }
 
           const seqTag = seqPos !== -1 ? `[${seqPos + 1}] ` : "";
@@ -8399,7 +8743,12 @@
           });
 
           btn.addEventListener("click", (e) => {
-            if (e.target.classList.contains("remove-anchor")) {
+            if (
+              e.target.classList.contains("remove-anchor") &&
+              !e.shiftKey &&
+              !window.isMultiSelectRegionMode &&
+              !shiftTapState.isDown
+            ) {
               const idx = pdfAnchors.findIndex(
                 (a) => a.regionName === reg.name,
               );
@@ -8481,8 +8830,9 @@
       };
 
       // 共用跳轉函式：
-      // - isShift = true：按鈕變藍色並併入 loopSequence，譜面與播放器皆跳轉至該區段，但不開始播放
+      // - isShift = true：按鈕變藍色並併入 loopSequence（若已有前一個選取區間，則自動將兩者之間連續區間全部選取），譜面與播放器皆跳轉至該區段，但不開始播放
       // - isShift = false：清空多片段序列為單段 loop，譜面與播放器皆跳轉至該區段，且直接開始播放
+      window.lastShiftRegionIndex = -1;
       window.navigateToRegion = function (reg, regIndex, isShift) {
         console.assert(
           reg && typeof reg.start === "number" && typeof reg.end === "number",
@@ -8498,23 +8848,74 @@
 
         const clickedStart = parseFloat(reg.start);
         const clickedEnd = parseFloat(reg.end);
+        const resolvedIndex =
+          typeof regIndex === "number" &&
+          regIndex >= 0 &&
+          regIndex < customRegions.length
+            ? regIndex
+            : customRegions.findIndex((r) => r.name === reg.name);
 
         if (isShift) {
           if (!Array.isArray(window.loopSequence)) {
             window.loopSequence = [];
             window.loopSeqIndex = 0;
           }
-          const existIdx = window.loopSequence.findIndex(
-            (s) => s.name === reg.name,
-          );
-          if (existIdx === -1) {
-            window.loopSequence.push({
-              name: reg.name,
-              start: clickedStart,
-              end: clickedEnd,
-            });
+
+          // 決定連續範圍選取的起點：優先使用上一次 Shift/多選點擊的區間，其次沿用目前單選中的 activeRegionIndex
+          let anchorIdx = -1;
+          if (
+            typeof window.lastShiftRegionIndex === "number" &&
+            window.lastShiftRegionIndex >= 0 &&
+            window.lastShiftRegionIndex < customRegions.length &&
+            window.loopSequence.length > 0
+          ) {
+            anchorIdx = window.lastShiftRegionIndex;
+          } else if (
+            window.loopSequence.length === 0 &&
+            activeRegionIndex >= 0 &&
+            activeRegionIndex < customRegions.length
+          ) {
+            anchorIdx = activeRegionIndex;
           }
 
+          if (anchorIdx !== -1 && resolvedIndex !== -1) {
+            const fromIdx = Math.min(anchorIdx, resolvedIndex);
+            const toIdx = Math.max(anchorIdx, resolvedIndex);
+            // 若使用者反向點選（例如先點 05 再點 01）且序列原本僅有單一起點，改以正序重建 01~05，播放順序更直覺
+            if (
+              anchorIdx > resolvedIndex &&
+              window.loopSequence.length <= 1
+            ) {
+              window.loopSequence = [];
+            }
+            for (let i = fromIdx; i <= toIdx; i++) {
+              const r = customRegions[i];
+              if (!r) continue;
+              const existIdx = window.loopSequence.findIndex(
+                (s) => s.name === r.name,
+              );
+              if (existIdx === -1) {
+                window.loopSequence.push({
+                  name: r.name,
+                  start: parseFloat(r.start),
+                  end: parseFloat(r.end),
+                });
+              }
+            }
+          } else {
+            const existIdx = window.loopSequence.findIndex(
+              (s) => s.name === reg.name,
+            );
+            if (existIdx === -1) {
+              window.loopSequence.push({
+                name: reg.name,
+                start: clickedStart,
+                end: clickedEnd,
+              });
+            }
+          }
+
+          window.lastShiftRegionIndex = resolvedIndex;
           window.loopSeqIndex = 0;
           const firstSeg = window.loopSequence[0];
           console.assert(
@@ -8524,10 +8925,7 @@
           );
 
           // 播放器時間與綠框對齊序列首段起點，確保啟動播放時從第 1 段依序循環至最後一段再回到第 1 段
-          activeRegionIndex =
-            typeof regIndex === "number" && regIndex >= 0
-              ? regIndex
-              : customRegions.findIndex((r) => r.name === reg.name);
+          activeRegionIndex = resolvedIndex;
           savedPlayTime = firstSeg.start;
           loopRegion = { start: firstSeg.start, end: firstSeg.end };
 
@@ -8578,6 +8976,7 @@
         // 未按住 Shift：單段 loop，譜面、播放器都跳到該區段，且直接開始播放
         window.loopSequence = [];
         window.loopSeqIndex = 0;
+        window.lastShiftRegionIndex = -1;
         activeRegionIndex =
           typeof regIndex === "number" && regIndex >= 0
             ? regIndex
@@ -8872,7 +9271,7 @@
         const pitchDisplay = document.getElementById("pitch-display");
         if (pitchDisplay) {
           const sign = pitchSemitones > 0 ? "+" : "";
-          pitchDisplay.textContent = `${sign}${pitchSemitones} st`;
+          pitchDisplay.textContent = `${sign}${pitchSemitones} ♫`;
         }
 
         if (speedToast && typeof speedToast.animate === "function") {

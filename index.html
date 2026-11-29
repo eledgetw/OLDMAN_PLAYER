@@ -26,8 +26,12 @@
     </style>
   </head>
   <body
-    class="bg-gray-900 text-white h-[100dvh] flex flex-col overflow-hidden font-sans pb-2"
+    class="bg-gray-900 text-white h-[100dvh] flex flex-row overflow-hidden font-sans"
   >
+    <div
+      id="player-pane"
+      class="flex-1 min-w-0 h-full flex flex-col overflow-hidden pb-2"
+    >
     <!-- 頂部導覽與控制區 -->
     <header
       class="bg-gray-800 p-4 flex flex-wrap gap-4 items-center border-b border-gray-700 shadow-md z-10"
@@ -442,11 +446,15 @@
           <button
             type="button"
             onclick="
-              activeRegionIndex = -1;
-              loopRegion = null;
-              clips.forEach((c) => (c.selected = false));
-              renderRegions();
-              renderTimeline();
+              if (typeof window.clearRegionSelection === 'function') {
+                window.clearRegionSelection();
+              } else {
+                activeRegionIndex = -1;
+                loopRegion = null;
+                clips.forEach((c) => (c.selected = false));
+                renderRegions();
+                renderTimeline();
+              }
             "
             class="cursor-pointer hover:text-white transition-colors text-left"
           >
@@ -579,6 +587,23 @@
         </div>
       </div>
     </footer>
+    </div>
+    <div
+      id="split-resizer"
+      class="hidden w-1.5 bg-gray-700 hover:bg-blue-400 cursor-col-resize flex-shrink-0 z-30 transition-colors"
+      title="左右拖曳調整分割寬度（雙擊重設 50/50）"
+    ></div>
+    <div
+      id="sheet-split-pane"
+      class="hidden h-full flex-col overflow-hidden bg-gray-900 border-l border-gray-700 flex-shrink-0"
+      style="width: 50%; min-width: 320px"
+    >
+      <iframe
+        id="sheet-split-iframe"
+        class="w-full h-full border-0 bg-gray-900"
+        title="樂譜編輯模式"
+      ></iframe>
+    </div>
 
     <script>
       const video = document.getElementById("video-player");
@@ -1123,8 +1148,7 @@
           (h) => h && h.kind === "file" && /\.json$/i.test(h.name),
         );
         if (jsonHandle) {
-          currentFileHandle = jsonHandle;
-          currentJsonName = jsonHandle.name;
+          setCurrentFileHandle(jsonHandle, jsonHandle.name, false);
           console.assert(
             currentFileHandle && currentFileHandle.kind === "file",
             "[Assert] 拖曳綁定 JSON handle 異常",
@@ -2032,6 +2056,116 @@
         }
       }
 
+      // 統一清空單段與多段 loop 選取，讓播放順著繼續往後播
+      window.clearRegionSelection = function () {
+        window.loopSequence = [];
+        window.loopSeqIndex = 0;
+        activeRegionIndex = -1;
+        loopRegion = null;
+        clips.forEach((c) => (c.selected = false));
+        if (
+          typeof sheetWindow !== "undefined" &&
+          sheetWindow &&
+          !sheetWindow.closed
+        ) {
+          sheetWindow.crossRegionSelected = [];
+        }
+        console.assert(
+          Array.isArray(window.loopSequence) &&
+            window.loopSequence.length === 0 &&
+            activeRegionIndex === -1 &&
+            loopRegion === null,
+          "[Assert] 取消選取狀態未完全清空",
+        );
+        renderRegions();
+        renderTimeline();
+        if (typeof window.updateSheetWindowUI === "function") {
+          window.updateSheetWindowUI();
+        }
+      };
+
+      // 單擊 Shift 取消 loop 選取，同時完整保留「按住 Shift + 點擊/拖曳/組合鍵」多選與修飾功能
+      const shiftTapState = {
+        isDown: false,
+        armed: false,
+      };
+
+      function isEditableShiftTarget(el) {
+        if (!el) return false;
+        const tag = el.tagName ? el.tagName.toUpperCase() : "";
+        return Boolean(
+          el.isContentEditable ||
+            tag === "INPUT" ||
+            tag === "TEXTAREA" ||
+            tag === "SELECT",
+        );
+      }
+
+      function disarmShiftTap() {
+        shiftTapState.armed = false;
+      }
+
+      function attachShiftTapCancel(targetWin) {
+        if (!targetWin || !targetWin.document) return;
+        const targetDoc = targetWin.document;
+
+        targetDoc.addEventListener(
+          "keydown",
+          (e) => {
+            if (e.key === "Shift") {
+              if (
+                e.metaKey ||
+                e.ctrlKey ||
+                e.altKey ||
+                isEditableShiftTarget(e.target) ||
+                isEditableShiftTarget(targetDoc.activeElement)
+              ) {
+                shiftTapState.armed = false;
+                return;
+              }
+              if (!e.repeat && !shiftTapState.isDown) {
+                shiftTapState.isDown = true;
+                shiftTapState.armed = true;
+              }
+            } else {
+              disarmShiftTap();
+            }
+          },
+          true,
+        );
+
+        ["pointerdown", "mousedown", "mouseup", "click", "wheel"].forEach(
+          (evtName) => {
+            targetDoc.addEventListener(evtName, disarmShiftTap, true);
+          },
+        );
+
+        targetDoc.addEventListener(
+          "keyup",
+          (e) => {
+            if (e.key !== "Shift") return;
+            const shouldCancel = shiftTapState.armed;
+            shiftTapState.isDown = false;
+            shiftTapState.armed = false;
+            if (
+              shouldCancel &&
+              !isEditableShiftTarget(e.target) &&
+              !isEditableShiftTarget(targetDoc.activeElement)
+            ) {
+              window.clearRegionSelection();
+            }
+          },
+          true,
+        );
+
+        targetWin.addEventListener("blur", () => {
+          shiftTapState.isDown = false;
+          shiftTapState.armed = false;
+        });
+      }
+
+      attachShiftTapCancel(window);
+
       document.addEventListener("keydown", (e) => {
         // 避免焦點在 input 時觸發快捷鍵
         if (e.target.tagName.toLowerCase() === "input") return;
@@ -2110,11 +2244,13 @@
         // 存檔與載入快捷鍵 (Cmd/Ctrl + S / L)
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          document.getElementById("export-btn").click();
+          if (e.repeat) return;
+          saveProjectToFile(window);
           return;
         }
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
           e.preventDefault();
+          if (e.repeat) return;
           document.getElementById("import-btn").click();
           return;
         }
@@ -2163,27 +2299,10 @@
             }
             break;
           case "escape":
-            window.loopSequence = [];
-            window.loopSeqIndex = 0;
-            activeRegionIndex = -1;
-            loopRegion = null;
-            clips.forEach((c) => (c.selected = false));
-            if (sheetWindow && !sheetWindow.closed) {
-              sheetWindow.crossRegionSelected = [];
-            }
-            console.assert(
-              Array.isArray(window.loopSequence) &&
-                window.loopSequence.length === 0 &&
-                activeRegionIndex === -1,
-              "[Assert] ESC 取消選取狀態未完全清空",
-            );
-            renderRegions();
-            renderTimeline();
-            if (typeof window.updateSheetWindowUI === "function")
-              window.updateSheetWindowUI();
+            window.clearRegionSelection();
             break;
           case "shift":
-            // 保留 Shift 作為多選修飾鍵，不可在按下 Shift 瞬間清空 loopSequence（取消選取請按 Esc）
+            // 單擊 Shift 改由 attachShiftTapCancel 於 keyup 觸發取消選取，以同時保留按住 Shift 多選功能
             break;
           case "r":
             if (defineRegionBtn) defineRegionBtn.click();
@@ -2552,33 +2671,227 @@
 
       let currentFileHandle = null;
       let currentJsonName = "project.json";
+      let currentFileWriteGranted = false;
+      let isSavingProject = false;
 
-      // 匯出功能 (直接覆蓋原載入的 JSON 檔，不觸發瀏覽器下載)
-      document
-        .getElementById("export-btn")
-        .addEventListener("click", async () => {
-          const data = JSON.stringify({
-            videoName: currentVideoName,
-            clips,
-            customRegions,
-            pdfAnchors,
-            pdfTextAnnotations,
-            pdfBoxAnnotations,
-            pdfLineAnnotations,
-            pdfArcAnnotations,
-          });
+      function syncFileHandleToSheetWindow(targetWin) {
+        const win =
+          targetWin !== undefined
+            ? targetWin
+            : typeof sheetWindow !== "undefined"
+              ? sheetWindow
+              : null;
+        if (!win || win.closed) return;
+        try {
+          win.postMessage(
+            {
+              type: "oldman-sync-file-handle",
+              handle: currentFileHandle || null,
+            },
+            "*",
+          );
+        } catch (err) {
+          console.warn("[同步檔案 Handle 至樂譜視窗失敗]", err);
+        }
+      }
 
-          if (!("showSaveFilePicker" in window)) {
-            alert(
-              "目前瀏覽器不支援直接覆蓋本機檔案，請改用 Chrome 或 Edge 桌面版開啟。",
-            );
-            return;
+      function dismissWritePermissionUI() {
+        const mainModal = document.getElementById("write-permission-modal");
+        if (mainModal) mainModal.remove();
+        if (
+          typeof sheetWindow !== "undefined" &&
+          sheetWindow &&
+          !sheetWindow.closed &&
+          sheetWindow.document
+        ) {
+          const sheetBanner = sheetWindow.document.getElementById(
+            "sheet-write-permission-banner",
+          );
+          if (sheetBanner) sheetBanner.remove();
+        }
+      }
+
+      function setCurrentFileHandle(handle, fileName, writeGranted = false) {
+        currentFileHandle = handle || null;
+        if (fileName) {
+          currentJsonName = fileName;
+        } else if (handle && handle.name) {
+          currentJsonName = handle.name;
+        }
+        currentFileWriteGranted = Boolean(handle && writeGranted);
+        dismissWritePermissionUI();
+        syncFileHandleToSheetWindow();
+      }
+
+      window.addEventListener("message", (ev) => {
+        if (
+          typeof sheetWindow !== "undefined" &&
+          sheetWindow &&
+          ev.source === sheetWindow &&
+          ev.data &&
+          ev.data.type === "oldman-sync-file-handle-from-sheet" &&
+          ev.data.handle
+        ) {
+          currentFileHandle = ev.data.handle;
+          if (ev.data.handle.name) currentJsonName = ev.data.handle.name;
+          currentFileWriteGranted = true;
+        }
+      });
+
+      function buildProjectExportJson() {
+        return JSON.stringify({
+          videoName: currentVideoName,
+          clips,
+          customRegions,
+          pdfAnchors,
+          pdfTextAnnotations,
+          pdfBoxAnnotations,
+          pdfLineAnnotations,
+          pdfArcAnnotations,
+        });
+      }
+
+      function isActivationOrContextError(err) {
+        if (!err) return false;
+        const msg = String(err.message || err);
+        return (
+          err.name === "SecurityError" ||
+          /user activation|user gesture|cross origin|not allowed by the user agent/i.test(
+            msg,
+          )
+        );
+      }
+
+      function showSaveToast(toastMsg, bgColor = "rgba(16,185,129,0.95)") {
+        const toastKeyframes = [
+          { opacity: 0, transform: "translateY(-6px)" },
+          { opacity: 1, transform: "translateY(0)", offset: 0.1 },
+          { opacity: 1, transform: "translateY(0)", offset: 0.82 },
+          { opacity: 0, transform: "translateY(-6px)" },
+        ];
+
+        // 主視窗提示字幕（自動淡出，無需手動關閉）
+        if (speedToast) {
+          speedToast.textContent = toastMsg;
+          if (typeof speedToast.getAnimations === "function") {
+            speedToast.getAnimations().forEach((a) => a.cancel());
           }
+          if (typeof speedToast.animate === "function") {
+            speedToast.animate(toastKeyframes, {
+              duration: 2000,
+              fill: "forwards",
+            });
+          }
+        }
 
+        // 樂譜子視窗同步顯示提示字幕（在譜面視窗按 Command+S 也能直接看到）
+        if (
+          sheetWindow &&
+          !sheetWindow.closed &&
+          sheetWindow.document &&
+          sheetWindow.document.body
+        ) {
+          let childToast =
+            sheetWindow.document.getElementById("sheet-save-toast");
+          if (!childToast) {
+            childToast = sheetWindow.document.createElement("div");
+            childToast.id = "sheet-save-toast";
+            sheetWindow.document.body.appendChild(childToast);
+          }
+          childToast.style.cssText = `position:fixed; top:72px; left:50%; transform:translateX(-50%); background:${bgColor}; color:#ffffff; font-size:18px; font-weight:bold; padding:10px 24px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.45); pointer-events:none; z-index:9999; opacity:0;`;
+          childToast.textContent = toastMsg;
+          if (typeof childToast.getAnimations === "function") {
+            childToast.getAnimations().forEach((a) => a.cancel());
+          }
+          if (typeof childToast.animate === "function") {
+            childToast.animate(
+              [
+                { opacity: 0, transform: "translate(-50%, -6px)" },
+                {
+                  opacity: 1,
+                  transform: "translate(-50%, 0)",
+                  offset: 0.1,
+                },
+                {
+                  opacity: 1,
+                  transform: "translate(-50%, 0)",
+                  offset: 0.82,
+                },
+                { opacity: 0, transform: "translate(-50%, -6px)" },
+              ],
+              { duration: 2000, fill: "forwards" },
+            );
+          }
+        }
+      }
+
+      async function writeJsonToHandle(handle) {
+        console.assert(
+          handle && typeof handle.createWritable === "function",
+          "[Assert] FileSystemFileHandle 無效，無法直接寫入原檔",
+          handle,
+        );
+        const data = buildProjectExportJson();
+        const writable = await handle.createWritable();
+        await writable.write(data);
+        await writable.close();
+        dismissWritePermissionUI();
+        showSaveToast(`✓ 已覆蓋存檔：${currentJsonName}`);
+      }
+
+      // 當跨視窗 Cmd+S 或瀏覽器要求明確點擊授權時，提供一鍵授權覆蓋存檔介面（只需授權一次）
+      function showWritePermissionModal({ triggerWin = window, needsPicker = false } = {}) {
+        dismissWritePermissionUI();
+
+        const overlay = document.createElement("div");
+        overlay.id = "write-permission-modal";
+        overlay.style.cssText =
+          "position:fixed; inset:0; background:rgba(15,23,42,0.72); display:flex; align-items:center; justify-content:center; z-index:10000; padding:16px;";
+
+        const card = document.createElement("div");
+        card.style.cssText =
+          "background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:14px; max-width:440px; width:100%; padding:20px 22px; box-shadow:0 20px 45px rgba(0,0,0,0.55); font-family:sans-serif;";
+
+        const title = document.createElement("div");
+        title.style.cssText =
+          "font-size:18px; font-weight:700; margin-bottom:10px; color:#34d399;";
+        title.textContent = needsPicker
+          ? "選擇存檔位置"
+          : "首次覆蓋存檔需要授權";
+
+        const desc = document.createElement("div");
+        desc.style.cssText =
+          "font-size:14px; line-height:1.6; color:#cbd5e1; margin-bottom:18px; word-break:break-all;";
+        desc.textContent = needsPicker
+          ? `請點擊下方按鈕選擇「${currentJsonName}」的存檔位置。完成後按 Cmd+S 即可直接覆蓋存檔。`
+          : `瀏覽器需要一次點擊確認，才能允許直接覆蓋「${currentJsonName}」。授權完成後，之後在主視窗或樂譜視窗按 Cmd+S 都將直接靜默存檔。`;
+
+        const actions = document.createElement("div");
+        actions.style.cssText =
+          "display:flex; justify-content:flex-end; gap:10px;";
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.textContent = "取消";
+        cancelBtn.style.cssText =
+          "padding:8px 16px; border-radius:8px; border:1px solid #64748b; background:transparent; color:#e2e8f0; cursor:pointer; font-size:14px;";
+        cancelBtn.onclick = () => dismissWritePermissionUI();
+
+        const confirmBtn = document.createElement("button");
+        confirmBtn.type = "button";
+        confirmBtn.textContent = needsPicker
+          ? "選擇檔案並存檔"
+          : "授權並覆蓋存檔";
+        confirmBtn.style.cssText =
+          "padding:8px 18px; border-radius:8px; border:none; background:#10b981; color:#ffffff; cursor:pointer; font-size:14px; font-weight:700;";
+        confirmBtn.onclick = async () => {
+          if (isSavingProject) return;
+          isSavingProject = true;
+          confirmBtn.disabled = true;
           try {
-            // 若尚未綁定檔案（例如新建專案未曾載入 JSON），先選擇一次目標檔案並綁定 handle
-            if (!currentFileHandle) {
-              currentFileHandle = await window.showSaveFilePicker({
+            if (needsPicker || !currentFileHandle) {
+              // 同步在點擊事件第一行呼叫，確保完整保留 User Activation
+              const picked = await window.showSaveFilePicker({
                 suggestedName: currentJsonName,
                 types: [
                   {
@@ -2587,106 +2900,299 @@
                   },
                 ],
               });
-              currentJsonName = currentFileHandle.name;
+              setCurrentFileHandle(picked, picked.name, true);
+              await writeJsonToHandle(currentFileHandle);
+              return;
             }
 
-            console.assert(
-              currentFileHandle &&
-                typeof currentFileHandle.createWritable === "function",
-              "[Assert] currentFileHandle 無效，無法直接寫入原檔",
-              currentFileHandle,
-            );
-
-            // 確認並請求 readwrite 權限（首次覆蓋瀏覽器會跳出一次允許確認，之後即直接靜默覆蓋）
-            if (typeof currentFileHandle.queryPermission === "function") {
-              let perm = await currentFileHandle.queryPermission({
+            // 同步在點擊事件第一行請求權限（不先 await queryPermission），確保完整保留 User Activation
+            if (typeof currentFileHandle.requestPermission === "function") {
+              const perm = await currentFileHandle.requestPermission({
                 mode: "readwrite",
               });
+              if (perm !== "granted") {
+                dismissWritePermissionUI();
+                showSaveToast(
+                  "已取消存檔（未授權寫入權限）",
+                  "rgba(239,68,68,0.92)",
+                );
+                return;
+              }
+            }
+            currentFileWriteGranted = true;
+            await writeJsonToHandle(currentFileHandle);
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              dismissWritePermissionUI();
+              return;
+            }
+            console.error("[授權存檔失敗]", err);
+            alert(`無法覆蓋原檔：${err && err.message ? err.message : err}`);
+          } finally {
+            confirmBtn.disabled = false;
+            isSavingProject = false;
+          }
+        };
+
+        actions.appendChild(cancelBtn);
+        actions.appendChild(confirmBtn);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(actions);
+        overlay.appendChild(card);
+
+        overlay.addEventListener("click", (ev) => {
+          if (ev.target === overlay) dismissWritePermissionUI();
+        });
+        document.body.appendChild(overlay);
+        confirmBtn.focus();
+
+        // 若是從獨立樂譜子視窗觸發 Cmd+S，也在樂譜子視窗頂部顯示清楚引導
+        if (
+          triggerWin &&
+          triggerWin !== window &&
+          !triggerWin.closed &&
+          !(typeof isSheetInlineMode !== "undefined" && isSheetInlineMode) &&
+          triggerWin.document &&
+          triggerWin.document.body
+        ) {
+          const banner = triggerWin.document.createElement("div");
+          banner.id = "sheet-write-permission-banner";
+          banner.style.cssText =
+            "position:fixed; top:68px; left:50%; transform:translateX(-50%); background:#1e293b; color:#f8fafc; border:2px solid #10b981; border-radius:12px; padding:12px 16px; box-shadow:0 12px 28px rgba(0,0,0,0.5); z-index:10000; display:flex; align-items:center; gap:12px; max-width:92vw; font-family:sans-serif;";
+
+          const msgSpan = triggerWin.document.createElement("span");
+          msgSpan.style.cssText = "font-size:14px; line-height:1.4;";
+          msgSpan.textContent = needsPicker
+            ? `首次存檔請至主視窗點擊「選擇檔案並存檔」`
+            : `首次覆蓋「${currentJsonName}」請在主視窗點擊「授權並覆蓋存檔」（之後按 Cmd+S 即可直接存檔）`;
+
+          const goMainBtn = triggerWin.document.createElement("button");
+          goMainBtn.type = "button";
+          goMainBtn.textContent = "切換至主視窗";
+          goMainBtn.style.cssText =
+            "padding:6px 12px; border-radius:8px; border:none; background:#10b981; color:#ffffff; font-weight:700; cursor:pointer; font-size:13px; white-space:nowrap;";
+          goMainBtn.onclick = () => {
+            window.focus();
+          };
+
+          const closeBannerBtn = triggerWin.document.createElement("button");
+          closeBannerBtn.type = "button";
+          closeBannerBtn.textContent = "✕";
+          closeBannerBtn.style.cssText =
+            "padding:4px 8px; border-radius:6px; border:none; background:transparent; color:#94a3b8; cursor:pointer; font-size:14px;";
+          closeBannerBtn.onclick = () => dismissWritePermissionUI();
+
+          banner.appendChild(msgSpan);
+          banner.appendChild(goMainBtn);
+          banner.appendChild(closeBannerBtn);
+          triggerWin.document.body.appendChild(banner);
+        }
+      }
+
+      // 匯出功能 (直接覆蓋原載入的 JSON 檔，不觸發瀏覽器下載)
+      async function saveProjectToFile(triggerWin = window) {
+        if (isSavingProject) return;
+
+        if (!("showSaveFilePicker" in window)) {
+          alert(
+            "目前瀏覽器不支援直接覆蓋本機檔案，請改用 Chrome 或 Edge 桌面版開啟。",
+          );
+          return;
+        }
+
+        const isSheetTrigger = Boolean(
+          triggerWin &&
+            triggerWin !== window &&
+            !triggerWin.closed &&
+            !(typeof isSheetInlineMode !== "undefined" && isSheetInlineMode),
+        );
+        isSavingProject = true;
+
+        try {
+          // 1. 若尚未綁定檔案（例如新建專案未曾載入 JSON），先選擇一次目標檔案並綁定 handle
+          if (!currentFileHandle) {
+            const pickerWin =
+              isSheetTrigger && "showSaveFilePicker" in triggerWin
+                ? triggerWin
+                : window;
+            try {
+              const pickedHandle = await pickerWin.showSaveFilePicker({
+                suggestedName: currentJsonName,
+                types: [
+                  {
+                    description: "JSON File",
+                    accept: { "application/json": [".json"] },
+                  },
+                ],
+              });
+              if (pickerWin !== window) {
+                pickerWin.__sheetFileHandle = pickedHandle;
+                currentJsonName = pickedHandle.name;
+                currentFileWriteGranted = true;
+                try {
+                  window.postMessage(
+                    {
+                      type: "oldman-sync-file-handle-from-sheet",
+                      handle: pickedHandle,
+                    },
+                    "*",
+                  );
+                } catch (_) {}
+                await writeJsonToHandle(pickedHandle);
+              } else {
+                setCurrentFileHandle(pickedHandle, pickedHandle.name, true);
+                await writeJsonToHandle(currentFileHandle);
+              }
+              return;
+            } catch (err) {
+              if (err && err.name === "AbortError") return;
+              if (isActivationOrContextError(err)) {
+                showWritePermissionModal({ triggerWin, needsPicker: true });
+                return;
+              }
+              throw err;
+            }
+          }
+
+          // 2. 已綁定檔案：確認並請求 readwrite 權限（首次覆蓋瀏覽器會跳出一次允許確認，之後即直接靜默覆蓋）
+          let writeHandle = currentFileHandle;
+
+          if (isSheetTrigger) {
+            // 先檢查主視窗 handle 是否已有寫入權限（已授權時不需 User Activation，直接靜默寫入）
+            let perm =
+              typeof currentFileHandle.queryPermission === "function"
+                ? await currentFileHandle.queryPermission({ mode: "readwrite" })
+                : "granted";
+
+            if (perm !== "granted") {
+              const sheetHandle = triggerWin.__sheetFileHandle;
               if (
-                perm !== "granted" &&
+                sheetHandle &&
+                typeof sheetHandle.requestPermission === "function"
+              ) {
+                try {
+                  perm = await sheetHandle.requestPermission({
+                    mode: "readwrite",
+                  });
+                  if (perm === "granted") {
+                    writeHandle = sheetHandle;
+                  }
+                } catch (err) {
+                  if (err && err.name === "AbortError") return;
+                  if (isActivationOrContextError(err)) {
+                    showWritePermissionModal({ triggerWin, needsPicker: false });
+                    return;
+                  }
+                  throw err;
+                }
+              } else {
+                showWritePermissionModal({ triggerWin, needsPicker: false });
+                return;
+              }
+            }
+
+            if (perm !== "granted") {
+              showSaveToast(
+                "已取消存檔（未授權寫入權限）",
+                "rgba(239,68,68,0.92)",
+              );
+              return;
+            }
+            currentFileWriteGranted = true;
+          } else {
+            // 主視窗觸發：若已知曾授權則先靜默檢查；首次覆蓋直接呼叫 requestPermission 避免額外 await 消耗 User Activation
+            let perm = "prompt";
+            if (
+              currentFileWriteGranted &&
+              typeof currentFileHandle.queryPermission === "function"
+            ) {
+              perm = await currentFileHandle.queryPermission({
+                mode: "readwrite",
+              });
+            }
+
+            if (perm !== "granted") {
+              const hasActiveGesture =
+                !window.navigator.userActivation ||
+                window.navigator.userActivation.isActive;
+
+              if (!hasActiveGesture) {
+                if (typeof currentFileHandle.queryPermission === "function") {
+                  perm = await currentFileHandle.queryPermission({
+                    mode: "readwrite",
+                  });
+                }
+                if (perm !== "granted") {
+                  showWritePermissionModal({
+                    triggerWin: window,
+                    needsPicker: false,
+                  });
+                  return;
+                }
+              } else if (
                 typeof currentFileHandle.requestPermission === "function"
               ) {
-                perm = await currentFileHandle.requestPermission({
-                  mode: "readwrite",
-                });
-              }
-              if (perm !== "granted") {
-                throw new Error("未取得檔案寫入權限，已取消存檔。");
-              }
-            }
-
-            const writable = await currentFileHandle.createWritable();
-            await writable.write(data);
-            await writable.close();
-
-            const toastMsg = `✓ 已覆蓋存檔：${currentJsonName}`;
-            const toastKeyframes = [
-              { opacity: 0, transform: "translateY(-6px)" },
-              { opacity: 1, transform: "translateY(0)", offset: 0.1 },
-              { opacity: 1, transform: "translateY(0)", offset: 0.82 },
-              { opacity: 0, transform: "translateY(-6px)" },
-            ];
-
-            // 主視窗提示字幕（自動淡出，無需手動關閉）
-            if (speedToast) {
-              speedToast.textContent = toastMsg;
-              if (typeof speedToast.getAnimations === "function") {
-                speedToast.getAnimations().forEach((a) => a.cancel());
-              }
-              if (typeof speedToast.animate === "function") {
-                speedToast.animate(toastKeyframes, {
-                  duration: 2000,
-                  fill: "forwards",
-                });
+                try {
+                  perm = await currentFileHandle.requestPermission({
+                    mode: "readwrite",
+                  });
+                } catch (err) {
+                  if (err && err.name === "AbortError") return;
+                  if (isActivationOrContextError(err)) {
+                    if (
+                      typeof currentFileHandle.queryPermission === "function"
+                    ) {
+                      perm = await currentFileHandle.queryPermission({
+                        mode: "readwrite",
+                      });
+                    }
+                    if (perm !== "granted") {
+                      showWritePermissionModal({
+                        triggerWin: window,
+                        needsPicker: false,
+                      });
+                      return;
+                    }
+                  } else {
+                    throw err;
+                  }
+                }
+              } else {
+                perm = "granted";
               }
             }
 
-            // 樂譜子視窗同步顯示提示字幕（在譜面視窗按 Command+S 也能直接看到）
-            if (
-              sheetWindow &&
-              !sheetWindow.closed &&
-              sheetWindow.document &&
-              sheetWindow.document.body
-            ) {
-              let childToast =
-                sheetWindow.document.getElementById("sheet-save-toast");
-              if (!childToast) {
-                childToast = sheetWindow.document.createElement("div");
-                childToast.id = "sheet-save-toast";
-                childToast.style.cssText =
-                  "position:fixed; top:72px; left:50%; transform:translateX(-50%); background:rgba(16,185,129,0.95); color:#ffffff; font-size:18px; font-weight:bold; padding:10px 24px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.45); pointer-events:none; z-index:9999; opacity:0;";
-                sheetWindow.document.body.appendChild(childToast);
-              }
-              childToast.textContent = toastMsg;
-              if (typeof childToast.getAnimations === "function") {
-                childToast.getAnimations().forEach((a) => a.cancel());
-              }
-              if (typeof childToast.animate === "function") {
-                childToast.animate(
-                  [
-                    { opacity: 0, transform: "translate(-50%, -6px)" },
-                    {
-                      opacity: 1,
-                      transform: "translate(-50%, 0)",
-                      offset: 0.1,
-                    },
-                    {
-                      opacity: 1,
-                      transform: "translate(-50%, 0)",
-                      offset: 0.82,
-                    },
-                    { opacity: 0, transform: "translate(-50%, -6px)" },
-                  ],
-                  { duration: 2000, fill: "forwards" },
-                );
-              }
+            if (perm !== "granted") {
+              showSaveToast(
+                "已取消存檔（未授權寫入權限）",
+                "rgba(239,68,68,0.92)",
+              );
+              return;
             }
-          } catch (err) {
-            if (err && err.name === "AbortError") return;
-            console.error("[存檔失敗]", err);
-            alert(`無法覆蓋原檔：${err && err.message ? err.message : err}`);
+            currentFileWriteGranted = true;
           }
-        });
+
+          await writeJsonToHandle(writeHandle);
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          if (isActivationOrContextError(err)) {
+            showWritePermissionModal({
+              triggerWin,
+              needsPicker: !currentFileHandle,
+            });
+            return;
+          }
+          console.error("[存檔失敗]", err);
+          alert(`無法覆蓋原檔：${err && err.message ? err.message : err}`);
+        } finally {
+          isSavingProject = false;
+        }
+      }
+
+      document
+        .getElementById("export-btn")
+        .addEventListener("click", () => saveProjectToFile(window));
 
       function fallbackDownload(data) {
         const blob = new Blob([data], { type: "application/json" });
@@ -2729,8 +3235,7 @@
                 files.push(file);
                 // 儲存 JSON 的 handle（不分大小寫），載入當下不跳出詢問，預設綁定為後續 Cmd+S 覆蓋存檔目標
                 if (/\.json$/i.test(file.name)) {
-                  currentFileHandle = handle;
-                  currentJsonName = file.name;
+                  setCurrentFileHandle(handle, file.name, false);
                 }
               }
               console.assert(
@@ -2756,8 +3261,7 @@
           if (files.length > 0) {
             const jsonFile = files.find((f) => f.name.endsWith(".json"));
             if (jsonFile) {
-              currentFileHandle = null;
-              currentJsonName = jsonFile.name;
+              setCurrentFileHandle(null, jsonFile.name, false);
             }
             processMultipleFiles(files);
           }
@@ -3034,41 +3538,169 @@
       document.addEventListener("mouseup", stopResize);
       document.addEventListener("touchend", stopResize);
 
-      // --- 樂譜功能 (另開新視窗) ---
+      // --- 樂譜功能 (預設自動左右分割內嵌，可一鍵彈出獨立分頁) ---
       let sheetWindow = null;
+      let isSheetInlineMode = false;
+      let lastLoadedPdfData = null;
       let pdfTextAnnotations = []; // 儲存文字註解項目
       let pdfBoxAnnotations = []; // 儲存方框註解項目
       let activeTextId = null; // 目前選取的文字項目 id
       let activeBoxId = null; // 目前選取的方框項目 id
       const sheetMusicBtn = document.getElementById("sheet-music-btn");
+      const splitResizerEl = document.getElementById("split-resizer");
+      const sheetSplitPaneEl = document.getElementById("sheet-split-pane");
+      const sheetSplitIframeEl = document.getElementById("sheet-split-iframe");
 
-      sheetMusicBtn.addEventListener("click", () => {
-        // 如果視窗已經存在，直接聚焦
-        if (sheetWindow && !sheetWindow.closed) {
-          sheetWindow.focus();
-          return;
+      // 左右分割寬度拖曳調整（支援滑鼠、觸控與雙擊重設 50/50）
+      window.__isSplitDragging = false;
+      if (splitResizerEl && sheetSplitPaneEl && sheetSplitIframeEl) {
+        let isSplitDragging = false;
+        const startSplitDrag = (e) => {
+          isSplitDragging = true;
+          window.__isSplitDragging = true;
+          sheetSplitIframeEl.style.pointerEvents = "none";
+          document.body.style.cursor = "col-resize";
+          document.body.style.userSelect = "none";
+          if (e.cancelable) e.preventDefault();
+        };
+        const doSplitDrag = (e) => {
+          if (!isSplitDragging) return;
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const totalW = window.innerWidth;
+          if (!totalW) return;
+          const rightPct = ((totalW - clientX) / totalW) * 100;
+          const clampedPct = Math.max(25, Math.min(75, rightPct));
+          sheetSplitPaneEl.style.width = `${clampedPct.toFixed(2)}%`;
+        };
+        const stopSplitDrag = () => {
+          if (!isSplitDragging) return;
+          isSplitDragging = false;
+          window.__isSplitDragging = false;
+          sheetSplitIframeEl.style.pointerEvents = "auto";
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+          if (
+            sheetWindow &&
+            !sheetWindow.closed &&
+            typeof sheetWindow.autoFitSheetWidthIfEnabled === "function"
+          ) {
+            sheetWindow.autoFitSheetWidthIfEnabled();
+          }
+        };
+
+        splitResizerEl.addEventListener("mousedown", startSplitDrag);
+        splitResizerEl.addEventListener("touchstart", startSplitDrag, {
+          passive: false,
+        });
+        document.addEventListener("mousemove", doSplitDrag);
+        document.addEventListener("touchmove", doSplitDrag, { passive: true });
+        document.addEventListener("mouseup", stopSplitDrag);
+        document.addEventListener("touchend", stopSplitDrag);
+        splitResizerEl.addEventListener("dblclick", () => {
+          sheetSplitPaneEl.style.width = "50%";
+          if (
+            sheetWindow &&
+            !sheetWindow.closed &&
+            typeof sheetWindow.autoFitSheetWidthIfEnabled === "function"
+          ) {
+            setTimeout(() => sheetWindow.autoFitSheetWidthIfEnabled(), 30);
+          }
+        });
+      }
+
+      window.closeInlineSheetPane = function () {
+        if (sheetSplitPaneEl) {
+          sheetSplitPaneEl.classList.add("hidden");
+          sheetSplitPaneEl.style.display = "";
+        }
+        if (splitResizerEl) {
+          splitResizerEl.classList.add("hidden");
+        }
+        if (isSheetInlineMode) {
+          try {
+            if (sheetSplitIframeEl && sheetSplitIframeEl.contentWindow) {
+              const d = sheetSplitIframeEl.contentWindow.document;
+              d.open();
+              d.close();
+            }
+          } catch (_) {}
+          sheetWindow = null;
+          isSheetInlineMode = false;
+        }
+      };
+
+      window.popOutSheetWindow = function () {
+        const pdfToRestore = lastLoadedPdfData;
+        window.closeInlineSheetPane();
+        openSheetWindow("popup", pdfToRestore);
+      };
+
+      function openSheetWindow(mode = "split", restorePdfData = null) {
+        if (mode === "split") {
+          // 若已以內嵌分割模式開啟，直接確保顯示並聚焦
+          if (isSheetInlineMode && sheetWindow && !sheetWindow.closed) {
+            if (sheetSplitPaneEl) {
+              sheetSplitPaneEl.classList.remove("hidden");
+              sheetSplitPaneEl.style.display = "flex";
+            }
+            if (splitResizerEl) {
+              splitResizerEl.classList.remove("hidden");
+            }
+            sheetWindow.focus();
+            return;
+          }
+          // 若使用者先前已主動彈出為獨立分頁且尚未關閉，則維持該分頁並聚焦
+          if (!isSheetInlineMode && sheetWindow && !sheetWindow.closed) {
+            sheetWindow.focus();
+            return;
+          }
+
+          if (sheetSplitPaneEl && splitResizerEl && sheetSplitIframeEl) {
+            sheetSplitPaneEl.classList.remove("hidden");
+            sheetSplitPaneEl.style.display = "flex";
+            if (!sheetSplitPaneEl.style.width) {
+              sheetSplitPaneEl.style.width = "50%";
+            }
+            splitResizerEl.classList.remove("hidden");
+            sheetWindow = sheetSplitIframeEl.contentWindow;
+            isSheetInlineMode = true;
+          } else {
+            mode = "popup";
+          }
         }
 
-        // 判斷是否為平板/行動裝置
-        const ua = navigator.userAgent;
-        const isTabletOrMobile =
-          /iPad|Android|iPhone|iPod/.test(ua) ||
-          (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        if (mode === "popup") {
+          if (!isSheetInlineMode && sheetWindow && !sheetWindow.closed) {
+            sheetWindow.focus();
+            return;
+          }
+          // 判斷是否為平板/行動裝置
+          const ua = navigator.userAgent;
+          const isTabletOrMobile =
+            /iPad|Android|iPhone|iPod/.test(ua) ||
+            (navigator.platform === "MacIntel" &&
+              navigator.maxTouchPoints > 1);
 
-        // 判斷是否為 Chrome 瀏覽器 (排除 Edge、Opera 等 Chromium 核心衍生瀏覽器)
-        const isChrome =
-          /Chrome/.test(ua) &&
-          /Google Inc/.test(navigator.vendor) &&
-          !/Edg|OPR/.test(ua);
+          // 判斷是否為 Chrome 瀏覽器 (排除 Edge、Opera 等 Chromium 核心衍生瀏覽器)
+          const isChrome =
+            /Chrome/.test(ua) &&
+            /Google Inc/.test(navigator.vendor) &&
+            !/Edg|OPR/.test(ua);
 
-        // 條件：非平板且使用 Chrome 開啟時另開新分頁 (不帶寬高參數)，其餘情況開啟獨立視窗
-        if (!isTabletOrMobile && isChrome) {
-          sheetWindow = window.open("", "_blank");
-        } else {
-          sheetWindow = window.open("", "_blank", "width=1100,height=800");
+          // 條件：非平板且使用 Chrome 開啟時另開新分頁 (不帶寬高參數)，其餘情況開啟獨立視窗
+          if (!isTabletOrMobile && isChrome) {
+            sheetWindow = window.open("", "_blank");
+          } else {
+            sheetWindow = window.open("", "_blank", "width=1100,height=800");
+          }
+          if (!sheetWindow) return;
+          isSheetInlineMode = false;
         }
 
-        // 寫入新視窗的 HTML 架構 (包含文字面板、方框面板與觸控手勢容器)
+        const inlineActionDisplay = isSheetInlineMode ? "inline-flex" : "none";
+
+        // 寫入樂譜介面 HTML 架構 (包含文字面板、方框面板與觸控手勢容器)
+        sheetWindow.document.open();
         sheetWindow.document.write(`
             <!DOCTYPE html>
             <html lang="zh-TW">
@@ -3080,8 +3712,13 @@
                 <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';<\/script>
                 <style>
                     body { margin: 0; background: #111827; color: white; display: flex; flex-direction: column; height: 100dvh; width: 100vw; max-width: 100%; position: fixed; inset: 0; font-family: sans-serif; overflow: hidden; overscroll-behavior: none; }
-                    .toolbar { background: #1f2937; padding: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #374151; flex-shrink: 0; z-index: 100; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; gap: 8px; }
-                    .toolbar > div { flex-wrap: wrap !important; }
+                    .toolbar { background: #1f2937; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid #374151; flex-shrink: 0; z-index: 100; width: 100%; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+                    .toolbar-row { display: flex; flex-wrap: nowrap; align-items: center; gap: clamp(2px, 0.55vw, 6px); width: 100%; min-width: 0; box-sizing: border-box; }
+                    .toolbar-group { display: flex; flex-wrap: nowrap; align-items: center; gap: clamp(2px, 0.45vw, 5px); min-width: 0; flex-shrink: 1; }
+                    .toolbar-sep { color: #6b7280; font-size: clamp(13px, 1.5vw, 17px); font-weight: 300; line-height: 1; user-select: none; flex-shrink: 0; padding: 0 clamp(1px, 0.25vw, 3px); }
+                    .tb-play-btn { background: #ef4444; border: none; height: 32px; padding: 0 clamp(7px, 1.4vw, 16px); border-radius: 6px; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); transition: background 0.2s; color: white; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+                    .tb-play-btn:hover { background: #dc2626; }
+                    .tb-play-btn svg { width: clamp(16px, 2vw, 20px); height: clamp(16px, 2vw, 20px); }
                     .main-area { display: flex; flex: 1; overflow: hidden; width: 100%; max-width: 100%; box-sizing: border-box; position: relative; }
                     .pdf-area { flex: 1; overflow: auto; padding: 20px; background: #4b5563; touch-action: pan-x pan-y; }
                     /* 縮放專用容器，確保子元素正常縮放 */
@@ -3090,6 +3727,30 @@
                     .page-container { position: relative; margin: 0 auto 20px auto; background: white; box-shadow: 0 4px 6px rgba(0,0,0,0.3); display: block; }
                     .btn { background: #2563eb; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 14px; transition: background 0.2s; }
                     .btn:hover { background: #1d4ed8; }
+                    .btn.child-speed-btn { background: #4b5563; height: 32px; padding: 0 clamp(4px, 0.9vw, 10px); font-weight: bold; font-size: clamp(11px, 1.25vw, 13px); border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; min-width: 0; }
+                    .btn.child-speed-btn:hover { background: #6b7280; }
+                    .btn.tb-icon-btn { background: #4b5563; height: 32px; min-width: clamp(24px, 3vw, 32px); padding: 0 clamp(4px, 0.7vw, 9px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; white-space: nowrap; line-height: 1; }
+                    .btn.tb-icon-btn:hover { background: #6b7280; }
+                    .btn.tb-mini-btn { height: 32px; min-width: clamp(24px, 3vw, 32px); padding: 0 clamp(4px, 0.7vw, 9px); font-size: clamp(12px, 1.4vw, 15px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; white-space: nowrap; line-height: 1; }
+                    .btn.tb-wide-btn { height: 32px; min-width: clamp(36px, 5vw, 52px); padding: 0 clamp(10px, 1.5vw, 18px); font-size: clamp(14px, 1.5vw, 16px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; white-space: nowrap; line-height: 1; }
+                    .btn#export-pdf-btn { background: #059669; height: 32px; padding: 0 clamp(6px, 1vw, 12px); font-size: clamp(11px, 1.3vw, 13px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; white-space: nowrap; }
+                    .btn#export-pdf-btn:hover { background: #047857; }
+                    .tb-zoom-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; background: #374151; height: 32px; padding: 0 8px; border-radius: 6px; width: 100%; min-width: 0; box-sizing: border-box; }
+                    .btn.zoom-preset-btn { background: #4b5563; height: 24px; padding: 0 clamp(5px, 0.9vw, 10px); font-size: clamp(11px, 1.25vw, 12px); font-weight: bold; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; white-space: nowrap; line-height: 1; }
+                    .btn.zoom-preset-btn:hover { background: #6b7280; }
+                    #zoom-slider { flex: 1 1 auto; width: 100%; min-width: 50px; max-width: none; cursor: pointer; accent-color: #60a5fa; margin: 0; }
+                    #zoom-display { font-size: clamp(11px, 1.3vw, 13px); min-width: 38px; text-align: right; font-family: monospace; flex-shrink: 0; color: #e5e7eb; }
+                    @media (max-width: 640px) {
+                        .toolbar { padding: 5px 6px; gap: 5px; }
+                        .tb-play-btn { height: 28px; padding: 0 6px; }
+                        .btn.child-speed-btn { height: 28px; padding: 0 4px; font-size: 10px; }
+                        .btn.tb-icon-btn, .btn.tb-mini-btn { height: 28px; min-width: 22px; padding: 0 4px; font-size: 12px; }
+                        .btn.tb-wide-btn { height: 28px; min-width: 34px; padding: 0 8px; font-size: 13px; }
+                        .btn#export-pdf-btn { height: 28px; padding: 0 6px; font-size: 10px; }
+                        .tb-zoom-row { height: 28px; padding: 0 6px; gap: 4px; }
+                        .btn.zoom-preset-btn { height: 22px; padding: 0 5px; font-size: 10px; }
+                        #zoom-display { min-width: 32px; font-size: 11px; }
+                    }
                     .region-btn { background-color: #9333ea; color: white; padding: 4px 10px; border-radius: 9999px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; cursor: grab; opacity: 0.9; border: 1px solid #facc15; box-shadow: 0 2px 4px rgba(0,0,0,0.2); user-select: none; }
                     .region-btn:hover { opacity: 1; background-color: #7e22ce; }
                     .anchor-mark { position: absolute; transform: translate(-50%, -50%) scale(var(--anchor-scale, 1)); cursor: pointer; transition: transform 0.2s; pointer-events: auto; }
@@ -3126,66 +3787,90 @@
             </head>
             <body>
                 <div class="toolbar">
-                    <div style="display:flex; align-items:center; gap:16px;">
-                        <button onclick="if(window.opener) window.opener.document.body.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', code: 'Space', bubbles: true, cancelable: true}));" style="background:#ef4444; border:none; padding:4px 32px; border-radius:6px; cursor:pointer; box-shadow:0 4px 6px rgba(0,0,0,0.3); transition:background 0.2s; color:white; display:flex; align-items:center; justify-content:center;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'" title="播放 / 暫停主畫面影片 (空白鍵)">
-                            <svg style="width:32px; height:32px;" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M5 6v12l8-6zM15 6h2v12h-2zm4 0h2v12h-2z" />
-                            </svg>
-                        </button>
-                        <div style="display:flex; gap:8px;">
-                            <script>
-                                function setChildSpeed(speed) {
-                                    if(window.opener && typeof window.opener.updateSpeed === 'function') {
-                                        window.opener.updateSpeed(speed);
-                                    }
-                                }
-                                setInterval(function() {
-                                    if(window.opener) {
-                                        var vid = window.opener.document.getElementById('video-player');
-                                        if(vid) {
-                                            var currentSpeed = vid.playbackRate;
-                                            var btns = document.querySelectorAll('.child-speed-btn');
-                                            btns.forEach(function(b) {
-                                                if(parseFloat(b.getAttribute('data-speed')) === currentSpeed) {
-                                                    b.style.background = '#2563eb';
-                                                } else {
-                                                    b.style.background = '#4b5563';
-                                                }
-                                            });
+                    <script>
+                        function getHostWindow() {
+                            if (window.opener && !window.opener.closed) return window.opener;
+                            if (window.parent && window.parent !== window) return window.parent;
+                            return null;
+                        }
+                        function setChildSpeed(speed) {
+                            var hostWin = getHostWindow();
+                            if(hostWin && typeof hostWin.updateSpeed === 'function') {
+                                hostWin.updateSpeed(speed);
+                            }
+                        }
+                        setInterval(function() {
+                            var hostWin = getHostWindow();
+                            if(hostWin) {
+                                var vid = hostWin.document.getElementById('video-player');
+                                if(vid) {
+                                    var currentSpeed = vid.playbackRate;
+                                    var btns = document.querySelectorAll('.child-speed-btn');
+                                    btns.forEach(function(b) {
+                                        if(Math.abs(parseFloat(b.getAttribute('data-speed')) - currentSpeed) < 0.01) {
+                                            b.style.background = '#2563eb';
+                                        } else {
+                                            b.style.background = '#4b5563';
                                         }
-                                    }
-                                }, 200);
-                            <\/script>
-                            <button class="btn child-speed-btn" data-speed="0.5" style="background:#4b5563; padding:8px 20px; font-weight:bold; font-size:18px;" onclick="setChildSpeed(0.5)">0.5X</button>
-                            <button class="btn child-speed-btn" data-speed="0.8" style="background:#4b5563; padding:8px 20px; font-weight:bold; font-size:18px;" onclick="setChildSpeed(0.8)">0.8X</button>
-                            <button class="btn child-speed-btn" data-speed="1" style="background:#2563eb; padding:8px 20px; font-weight:bold; font-size:18px;" onclick="setChildSpeed(1.0)">1.0X</button>
+                                    });
+                                }
+                            }
+                        }, 200);
+                    <\/script>
+                    <div class="toolbar-row">
+                        <div class="toolbar-group">
+                            <button class="tb-play-btn" onclick="var h = getHostWindow(); if(h) h.document.body.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', code: 'Space', bubbles: true, cancelable: true}));" title="播放 / 暫停主畫面影片 (空白鍵)">
+                                <svg fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M5 6v12l8-6zM15 6h2v12h-2zm4 0h2v12h-2z" />
+                                </svg>
+                            </button>
+                            <button class="btn child-speed-btn" data-speed="0.3" onclick="setChildSpeed(0.3)">0.3X</button>
+                            <button class="btn child-speed-btn" data-speed="0.5" onclick="setChildSpeed(0.5)">0.5X</button>
+                            <button class="btn child-speed-btn" data-speed="0.8" onclick="setChildSpeed(0.8)">0.8X</button>
+                            <button class="btn child-speed-btn" data-speed="1" style="background:#2563eb;" onclick="setChildSpeed(1.0)">1.0X</button>
+                        </div>
+                        <span class="toolbar-sep" aria-hidden="true">|</span>
+                        <div class="toolbar-group">
+                            <button class="btn tb-icon-btn" id="text-tool-btn" title="文字工具 (點擊PDF任意處新增文字)">
+                                <span style="font-family:serif; font-size:16px; line-height:1;">T</span>
+                            </button>
+                            <button class="btn tb-icon-btn" id="box-tool-btn" title="方框工具 (點擊PDF任意處新增方框)">
+                                <span style="font-size:15px; line-height:1;">□</span>
+                            </button>
+                            <button class="btn tb-icon-btn" id="line-tool-btn" title="線條工具 (快速鍵 L)">
+                                <span style="font-size:15px; line-height:1; font-weight:bold;">―</span>
+                            </button>
+                            <button class="btn tb-icon-btn" id="arc-tool-btn" title="弧線工具 (快速鍵 A)">
+                                <span style="font-size:17px; line-height:1; font-weight:bold;">⌒</span>
+                            </button>
+                        </div>
+                        <span class="toolbar-sep" aria-hidden="true">|</span>
+                        <div class="toolbar-group">
+                            <button class="btn tb-mini-btn" id="anchor-size-up" style="background:#4b5563;" title="放大標籤">⊕</button>
+                            <button class="btn tb-mini-btn" id="anchor-size-down" style="background:#4b5563;" title="縮小標籤">⊖</button>
+                        </div>
+                        <span class="toolbar-sep" aria-hidden="true">|</span>
+                        <div class="toolbar-group">
+                            <button class="btn tb-wide-btn" id="zoom-fit-btn" style="background:#10b981;" title="放寬 (適應寬度)">↔</button>
+                            <button class="btn tb-wide-btn" id="zoom-fit-height-btn" style="background:#f59e0b;" title="放直 (適應高度)">↕</button>
+                            <button class="btn tb-wide-btn" id="zoom-center-btn" style="background:#3b82f6;" title="將譜面水平捲動置中">C</button>
+                        </div>
+                        <span class="toolbar-sep" aria-hidden="true">|</span>
+                        <div class="toolbar-group">
+                            <button class="btn" id="export-pdf-btn" title="匯出包含文字與方框標註的新 PDF 檔">PDF</button>
+                            <button class="btn tb-icon-btn" id="sheet-popout-btn" style="display:${inlineActionDisplay}; background:#374151;" title="彈出為獨立分頁（雙螢幕用）">↗</button>
+                            <button class="btn tb-icon-btn" id="sheet-close-split-btn" style="display:${inlineActionDisplay}; background:#374151;" title="關閉右側譜面分割">✕</button>
                         </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:12px;">
-                        <button class="btn" id="text-tool-btn" style="background:#4b5563; font-weight:bold; display:flex; align-items:center; gap:4px; font-size:15px; padding:6px 14px;" title="文字工具 (點擊PDF任意處新增文字)">
-                            <span style="font-family:serif; font-size:18px;">T</span> 文字
-                        </button>
-                        <button class="btn" id="box-tool-btn" style="background:#4b5563; font-weight:bold; display:flex; align-items:center; gap:6px; font-size:15px; padding:6px 14px;" title="方框工具 (點擊PDF任意處新增方框)">
-                            <span style="font-size:16px;">□</span> 方框
-                        </button>
-                        <button class="btn" id="line-tool-btn" style="background:#4b5563; font-weight:bold; display:flex; align-items:center; gap:6px; font-size:15px; padding:6px 14px;" title="線條工具 (快速鍵 L)">
-                            <span style="font-size:16px; font-weight:bold;">―</span> 線條
-                        </button>
-                        <button class="btn" id="arc-tool-btn" style="background:#4b5563; font-weight:bold; display:flex; align-items:center; gap:6px; font-size:15px; padding:6px 14px;" title="弧線工具 (快速鍵 A)">
-                            <span style="font-size:18px; line-height:1; font-weight:bold;">⌒</span> 弧線
-                        </button>
-                        <div style="display:flex; align-items:center; gap:8px; background:#374151; padding:4px 12px; border-radius:4px;">
-                            <button class="btn" id="anchor-size-up" style="padding:2px 10px; font-size:16px; background:#4b5563; font-weight:bold; border-radius: 4px;" title="放大標籤">↑</button>
-                            <button class="btn" id="anchor-size-down" style="padding:2px 10px; font-size:16px; background:#4b5563; font-weight:bold; border-radius: 4px;" title="縮小標籤">↓</button>
-                            <div style="width: 1px; height: 20px; background: #6b7280; margin: 0 4px;"></div>
-                            <input type="range" id="zoom-slider" min="0.05" max="2.0" step="0.05" value="1.0" style="width: 140px; cursor: pointer; accent-color: #60a5fa;">
-                            <span id="zoom-display" style="font-size:14px; width:45px; text-align:center; font-family:monospace;">100%</span>
-                            <button class="btn" id="zoom-fit-btn" style="padding:2px 10px; font-size:12px; background:#10b981;">放寬</button>
-                            <button class="btn" id="zoom-fit-height-btn" style="padding:2px 10px; font-size:12px; background:#f59e0b;">放直</button>
-                            <div style="width: 1px; height: 20px; background: #6b7280; margin: 0 4px;"></div>
-                            <button class="btn" id="zoom-center-btn" style="padding:2px 10px; font-size:12px; background:#3b82f6; white-space:nowrap;" title="將譜面水平捲動置中">置中</button>
+                    <div class="toolbar-row">
+                        <div class="tb-zoom-row">
+                            <button class="btn zoom-preset-btn" data-zoom="0.4" title="縮放至 40%">40%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="0.6" title="縮放至 60%">60%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="0.8" title="縮放至 80%">80%</button>
+                            <button class="btn zoom-preset-btn" data-zoom="1.0" style="background:#2563eb;" title="縮放至 100%">100%</button>
+                            <input type="range" id="zoom-slider" min="0.05" max="2.0" step="0.05" value="1.0">
+                            <span id="zoom-display">100%</span>
                         </div>
-                        <button class="btn" id="export-pdf-btn" style="background:#059669; font-weight:bold; display:flex; align-items:center; gap:4px; padding:6px 14px;" title="匯出包含文字與方框標註的新 PDF 檔">匯出 PDF</button>
                     </div>
                 </div>
                 <div class="main-area">
@@ -3420,19 +4105,19 @@
                         </div>
                     </div>
 
-                    <div id="v-resizer" style="width: 6px; background: #374151; cursor: col-resize; flex-shrink: 0; z-index: 60; transition: background 0.2s; border-left: 1px solid #1f2937; border-right: 1px solid #1f2937;" onmouseover="this.style.background='#60a5fa'" onmouseout="this.style.background='#374151'"></div>
+                    <div id="v-resizer" style="display:none; width: 6px; background: #374151; cursor: col-resize; flex-shrink: 0; z-index: 60; transition: background 0.2s; border-left: 1px solid #1f2937; border-right: 1px solid #1f2937;" onmouseover="this.style.background='#60a5fa'" onmouseout="this.style.background='#374151'"></div>
                     <style>
                         .sidebar.collapsed { min-width: 0 !important; width: 0 !important; padding: 0 !important; border-left: none !important; overflow: hidden; }
                         .sidebar.collapsed * { display: none !important; }
                     </style>
-                    <div class="sidebar" id="sheet-regions-list">
+                    <div class="sidebar collapsed" id="sheet-regions-list">
                         <div id="sidebar-top-container" style="margin-bottom:8px; display:flex; gap:4px; justify-content:center;">
                             <button class="btn toggle-sidebar-btn" style="width:100%; padding:4px 8px; font-size:12px; background:#4b5563; white-space:nowrap;" onclick="const s = document.getElementById('sheet-regions-list'); const resizer = document.getElementById('v-resizer'); const expandBtn = document.getElementById('expand-sidebar-btn'); s.classList.add('collapsed'); resizer.style.display = 'none'; if(expandBtn) expandBtn.style.display = 'flex';">收合 ▶</button>
                             <button id="cross-region-btn" class="btn" style="width:100%; padding:4px 8px; font-size:12px; background:#4b5563; white-space:nowrap;" title="點擊啟用跨區多選">跨區</button>
                         </div>
                     </div>
                     <!-- 收合後浮動在右上角的展開按鈕 -->
-                    <button id="expand-sidebar-btn" class="btn" style="display:none; position:absolute; right:12px; top:12px; z-index:95; background:rgba(31,41,55,0.9); border:1px solid #4b5563; box-shadow:0 4px 12px rgba(0,0,0,0.5); padding:6px 12px; font-size:12px; align-items:center; gap:4px;" onclick="const s = document.getElementById('sheet-regions-list'); const resizer = document.getElementById('v-resizer'); s.classList.remove('collapsed'); resizer.style.display = 'block'; this.style.display = 'none';">◀ 區塊</button>
+                    <button id="expand-sidebar-btn" class="btn" style="display:flex; position:absolute; right:12px; top:12px; z-index:95; background:rgba(31,41,55,0.9); border:1px solid #4b5563; box-shadow:0 4px 12px rgba(0,0,0,0.5); padding:6px 12px; font-size:12px; align-items:center; gap:4px;" onclick="const s = document.getElementById('sheet-regions-list'); const resizer = document.getElementById('v-resizer'); s.classList.remove('collapsed'); resizer.style.display = 'block'; this.style.display = 'none';">◀ 區塊</button>
                 </div>
                 <!-- 底部頁數進度條 -->
                 <div id="sheet-page-indicator" style="position:fixed; bottom:0; left:0; right:0; height:24px; background:rgba(17,24,39,0.85); backdrop-filter:blur(4px); border-top:1px solid #374151; z-index:150; display:none; align-items:center; user-select:none; pointer-events:none;">
@@ -3444,14 +4129,47 @@
             `);
         sheetWindow.document.close();
 
+        const targetWin = sheetWindow;
+        const pendingRestore = restorePdfData || lastLoadedPdfData;
         setTimeout(() => {
-          setupChildWindow(sheetWindow);
+          if (!targetWin || targetWin.closed) return;
+          setupChildWindow(targetWin);
+          if (
+            pendingRestore &&
+            !window.pendingPdfUrl &&
+            !window.pendingPdfBuffer &&
+            typeof targetWin.loadPdfInWindowGlobally === "function"
+          ) {
+            targetWin.loadPdfInWindowGlobally(pendingRestore);
+          }
         }, 100);
+      }
+
+      sheetMusicBtn.addEventListener("click", () => {
+        openSheetWindow("split");
       });
 
       // 定義子視窗的邏輯
       function setupChildWindow(win) {
+        win.__sheetFileHandle = null;
+        win.addEventListener("message", (ev) => {
+          if (ev.source !== window) return;
+          if (ev.data && ev.data.type === "oldman-sync-file-handle") {
+            win.__sheetFileHandle = ev.data.handle || null;
+          }
+        });
+        syncFileHandleToSheetWindow(win);
+        attachShiftTapCancel(win);
+
         const doc = win.document;
+        const popoutBtn = doc.getElementById("sheet-popout-btn");
+        if (popoutBtn) {
+          popoutBtn.onclick = () => window.popOutSheetWindow();
+        }
+        const closeSplitBtn = doc.getElementById("sheet-close-split-btn");
+        if (closeSplitBtn) {
+          closeSplitBtn.onclick = () => window.closeInlineSheetPane();
+        }
         const pdfUpload = doc.getElementById("pdf-upload");
         const pdfViewerContainer = doc.getElementById("pdf-viewer-container");
         const scaleWrapper = doc.getElementById("pdf-scale-wrapper");
@@ -4197,6 +4915,9 @@
               isResizingWidth = false;
               doc.body.style.cursor = "";
               doc.body.style.userSelect = "";
+              if (typeof win.autoFitSheetWidthIfEnabled === "function") {
+                win.autoFitSheetWidthIfEnabled();
+              }
             }
           };
 
@@ -4213,6 +4934,7 @@
         let currentPdfDoc = null;
         win.pdfPagesRendered = [];
         let pdfZoom = 1.0;
+        let autoFitWidthOnResize = true;
 
         function setPdfZoom(z) {
           pdfZoom = Math.max(0.05, Math.min(2.0, z));
@@ -4222,27 +4944,80 @@
           if (zoomSlider && zoomSlider.value !== pdfZoom.toString()) {
             zoomSlider.value = pdfZoom;
           }
+          doc.querySelectorAll(".zoom-preset-btn").forEach((b) => {
+            const targetZoom = parseFloat(b.dataset.zoom);
+            b.style.background =
+              Math.abs(pdfZoom - targetZoom) < 0.015 ? "#2563eb" : "#4b5563";
+          });
+        }
+
+        function applyFitWidthAndCenter(smoothCenter = false) {
+          if (!win.pdfPagesRendered || win.pdfPagesRendered.length === 0) return;
+          const container = doc.getElementById("pdf-viewer-container");
+          if (!container) return;
+          const containerWidth = container.clientWidth - 45;
+          const originalPageWidth = win.pdfPagesRendered[0].viewport.width;
+          if (containerWidth > 0 && originalPageWidth > 0) {
+            setPdfZoom(containerWidth / originalPageWidth);
+          }
+          win.requestAnimationFrame(() => {
+            const maxScrollLeft = container.scrollWidth - container.clientWidth;
+            if (maxScrollLeft > 0) {
+              container.scrollTo({
+                left: maxScrollLeft / 2,
+                behavior: smoothCenter ? "smooth" : "auto",
+              });
+            } else {
+              container.scrollLeft = 0;
+            }
+          });
+        }
+
+        win.autoFitSheetWidthIfEnabled = function () {
+          if (!autoFitWidthOnResize) return;
+          applyFitWidthAndCenter(false);
+        };
+
+        // 監聽譜面容器寬度變化（含視窗縮放、拖曳分割線、區塊側欄收合/展開），寬度拉完後自動適應寬度並置中
+        if (typeof win.ResizeObserver === "function" && pdfViewerContainer) {
+          let lastContainerWidth = pdfViewerContainer.clientWidth;
+          let resizeFitTimer = null;
+          const ro = new win.ResizeObserver(() => {
+            const curW = pdfViewerContainer.clientWidth;
+            if (curW <= 0 || Math.abs(curW - lastContainerWidth) < 2) return;
+            lastContainerWidth = curW;
+            if (resizeFitTimer) clearTimeout(resizeFitTimer);
+            resizeFitTimer = setTimeout(() => {
+              if (isResizingWidth || window.__isSplitDragging) return;
+              win.autoFitSheetWidthIfEnabled();
+            }, 120);
+          });
+          ro.observe(pdfViewerContainer);
         }
 
         const zoomSlider = doc.getElementById("zoom-slider");
         if (zoomSlider) {
-          zoomSlider.addEventListener("input", (e) =>
-            setPdfZoom(parseFloat(e.target.value)),
-          );
+          zoomSlider.addEventListener("input", (e) => {
+            autoFitWidthOnResize = false;
+            setPdfZoom(parseFloat(e.target.value));
+          });
         }
+
+        doc.querySelectorAll(".zoom-preset-btn").forEach((btn) => {
+          btn.onclick = () => {
+            const targetZoom = parseFloat(btn.dataset.zoom);
+            if (!isNaN(targetZoom)) {
+              autoFitWidthOnResize = false;
+              setPdfZoom(targetZoom);
+            }
+          };
+        });
 
         const zoomFitBtn = doc.getElementById("zoom-fit-btn");
         if (zoomFitBtn) {
           zoomFitBtn.onclick = () => {
-            if (win.pdfPagesRendered && win.pdfPagesRendered.length > 0) {
-              const pdfViewerContainer = doc.getElementById(
-                "pdf-viewer-container",
-              );
-              const containerWidth = pdfViewerContainer.clientWidth - 45;
-              const originalPageWidth = win.pdfPagesRendered[0].viewport.width;
-              const fitZoom = containerWidth / originalPageWidth;
-              setPdfZoom(fitZoom);
-            }
+            autoFitWidthOnResize = true;
+            applyFitWidthAndCenter(true);
           };
         }
 
@@ -4285,6 +5060,7 @@
           (e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
+              autoFitWidthOnResize = false;
               const delta = e.deltaY > 0 ? -0.1 : 0.1;
               setPdfZoom(pdfZoom + delta);
             }
@@ -4313,6 +5089,7 @@
           (e) => {
             if (e.touches.length === 2) {
               e.preventDefault();
+              autoFitWidthOnResize = false;
               const currentDist = Math.hypot(
                 e.touches[0].pageX - e.touches[1].pageX,
                 e.touches[0].pageY - e.touches[1].pageY,
@@ -4657,6 +5434,19 @@
         async function loadPdfInWindow(w, data) {
           const d = w.document;
           d.getElementById("pdf-placeholder").style.display = "none";
+          autoFitWidthOnResize = true;
+
+          if (typeof data === "string") {
+            lastLoadedPdfData = data;
+          } else if (data instanceof ArrayBuffer) {
+            lastLoadedPdfData = URL.createObjectURL(
+              new Blob([data], { type: "application/pdf" }),
+            );
+            data = lastLoadedPdfData;
+          }
+          if (!w.pdfjsLib && window.pdfjsLib) {
+            w.pdfjsLib = window.pdfjsLib;
+          }
 
           const oldPages = scaleWrapper.querySelectorAll(".page-container");
           oldPages.forEach((p) => p.remove());
@@ -5776,8 +6566,8 @@
 
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
             e.preventDefault();
-            const mainExportBtn = document.getElementById("export-btn");
-            if (mainExportBtn) mainExportBtn.click();
+            if (e.repeat) return;
+            saveProjectToFile(win);
             return;
           }
 
@@ -6042,35 +6832,10 @@
               );
             } else if (e.key === "Escape") {
               e.preventDefault();
-              window.loopSequence = [];
-              window.loopSeqIndex = 0;
-              activeRegionIndex = -1;
-              loopRegion = null;
-              clips.forEach((c) => (c.selected = false));
-              if (sheetWindow && !sheetWindow.closed) {
-                sheetWindow.crossRegionSelected = [];
-              }
-              console.assert(
-                Array.isArray(window.loopSequence) &&
-                  window.loopSequence.length === 0 &&
-                  activeRegionIndex === -1,
-                "[Assert] 子視窗 ESC 取消選取狀態未完全清空",
-              );
-              renderRegions();
-              renderTimeline();
-              if (typeof window.updateSheetWindowUI === "function")
-                window.updateSheetWindowUI();
+              window.clearRegionSelection();
               return;
             } else if (e.key === "Shift") {
-              e.preventDefault();
-              document.body.dispatchEvent(
-                new KeyboardEvent("keydown", {
-                  key: "Shift",
-                  code: "ShiftLeft",
-                  bubbles: true,
-                  cancelable: true,
-                }),
-              );
+              // 單擊 Shift 由 attachShiftTapCancel(win) 在 keyup 判斷，避免影響 Shift+點擊多選與 Shift+拖曳
             } else if (e.key.toLowerCase() === "t") {
               e.preventDefault();
               if (textToolBtn) textToolBtn.click();

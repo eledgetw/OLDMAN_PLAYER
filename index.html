@@ -539,16 +539,64 @@
       </div>
     </main>
 
+    <!-- 常駐標準播放時間軸（顯示 mm:ss 與目前進度，不自動隱藏） -->
+    <div
+      id="std-playback-bar"
+      class="bg-gray-900 border-t border-gray-700 px-3 py-1.5 flex items-center gap-3 flex-shrink-0 select-none z-30"
+    >
+      <button
+        type="button"
+        id="std-play-btn"
+        class="w-7 h-7 rounded-md bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center flex-shrink-0 transition-colors"
+        title="播放 / 暫停 (空白鍵)"
+      >
+        <svg id="std-play-icon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M8 5v14l11-7z" />
+        </svg>
+      </button>
+      <span
+        id="std-current-time"
+        class="text-xs font-mono text-gray-100 min-w-[42px] text-right flex-shrink-0"
+        >00:00</span
+      >
+      <div
+        id="std-progress-track"
+        class="relative flex-1 h-5 flex items-center cursor-pointer group"
+        title="點擊或拖曳調整播放進度"
+      >
+        <div class="w-full h-1.5 bg-gray-700 rounded-full overflow-hidden relative">
+          <div
+            id="std-progress-loop"
+            class="absolute inset-y-0 bg-emerald-500/45 hidden pointer-events-none"
+          ></div>
+          <div
+            id="std-progress-fill"
+            class="h-full bg-blue-500 rounded-full pointer-events-none"
+            style="width: 0%"
+          ></div>
+        </div>
+        <div
+          id="std-progress-thumb"
+          class="absolute w-3.5 h-3.5 rounded-full bg-white border-2 border-blue-500 shadow pointer-events-none -translate-x-1/2"
+          style="left: 0%"
+        ></div>
+      </div>
+      <span
+        id="std-total-time"
+        class="text-xs font-mono text-gray-400 min-w-[42px] flex-shrink-0"
+        >00:00</span
+      >
+    </div>
+
     <div
       id="resizer"
       class="h-2 bg-gray-700 hover:bg-blue-500 cursor-row-resize flex-none z-40 transition-colors"
-      title="上下拖曳調整大小"
+      title="上下拖曳調整波形高度"
     ></div>
 
     <footer
       id="editor-footer"
-      class="bg-gray-800 border-t border-gray-700 flex flex-col select-none"
-      style="height: 176px"
+      class="bg-gray-800 border-t border-gray-700 flex flex-col select-none flex-shrink-0"
     >
       <div
         class="p-2 bg-gray-900/50 text-xs text-gray-400 flex justify-between items-center overflow-x-auto whitespace-nowrap"
@@ -725,7 +773,8 @@
 
       <div
         id="timeline-container"
-        class="flex-1 relative mx-4 mt-2 mb-0 bg-gray-700 rounded-lg cursor-crosshair overflow-x-auto overflow-y-hidden group"
+        class="relative mx-4 mt-2 mb-0 bg-gray-700 rounded-lg cursor-crosshair overflow-x-auto overflow-y-hidden group flex-shrink-0"
+        style="height: 88px"
       >
         <div
           id="timeline-content"
@@ -1164,8 +1213,13 @@
       function syncMultiSelectDeleteLockUI() {
         const isShiftDown =
           typeof shiftTapState !== "undefined" && Boolean(shiftTapState.isDown);
+        const isSheetMulti =
+          typeof sheetWindow !== "undefined" &&
+          sheetWindow &&
+          !sheetWindow.closed &&
+          Boolean(sheetWindow.isCrossRegionMode);
         const lockDelete = Boolean(
-          window.isMultiSelectRegionMode || isShiftDown,
+          window.isMultiSelectRegionMode || isShiftDown || isSheetMulti,
         );
         if (document.body) {
           document.body.classList.toggle("multi-select-lock-delete", lockDelete);
@@ -1534,6 +1588,13 @@
 
           setMode("A");
           renderTimeline();
+          if (typeof window.updateStdPlaybackBar === "function") {
+            const initMaxTime = Math.max(duration, ...clips.map((c) => c.end));
+            window.updateStdPlaybackBar(savedPlayTime, initMaxTime);
+          }
+          if (typeof window.syncStdPlayButtonIcon === "function") {
+            window.syncStdPlayButtonIcon();
+          }
 
           // 啟動虛擬播放引擎
           if (!animFrameId)
@@ -1625,6 +1686,9 @@
           const maxTime = Math.max(duration, ...clips.map((c) => c.end));
           const percent = maxTime > 0 ? (savedPlayTime / maxTime) * 100 : 0;
           playhead.style.left = `${percent}%`;
+          if (typeof window.updateStdPlaybackBar === "function") {
+            window.updateStdPlaybackBar(savedPlayTime, maxTime);
+          }
 
           animFrameId = requestAnimationFrame(virtualPlayEngine);
         }
@@ -1823,10 +1887,152 @@
 
       video.addEventListener("pause", () => {
         lastSyncedPlayRegionIndex = -1;
+        if (typeof window.syncStdPlayButtonIcon === "function") {
+          window.syncStdPlayButtonIcon();
+        }
+      });
+      video.addEventListener("play", () => {
+        if (typeof window.syncStdPlayButtonIcon === "function") {
+          window.syncStdPlayButtonIcon();
+        }
       });
       video.addEventListener("seeked", () => {
         lastSyncedPlayRegionIndex = -1;
       });
+
+      // --- 常駐標準播放時間軸 (mm:ss + 進度拖曳，永不自動隱藏) ---
+      const stdPlayBtn = document.getElementById("std-play-btn");
+      const stdPlayIcon = document.getElementById("std-play-icon");
+      const stdCurrentTimeEl = document.getElementById("std-current-time");
+      const stdTotalTimeEl = document.getElementById("std-total-time");
+      const stdProgressTrack = document.getElementById("std-progress-track");
+      const stdProgressFill = document.getElementById("std-progress-fill");
+      const stdProgressThumb = document.getElementById("std-progress-thumb");
+      const stdProgressLoop = document.getElementById("std-progress-loop");
+
+      function formatMmSs(seconds) {
+        const s = Math.max(0, Math.floor(isFinite(seconds) ? seconds : 0));
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        const secs = s % 60;
+        const mm = String(mins).padStart(2, "0");
+        const ss = String(secs).padStart(2, "0");
+        return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+      }
+
+      window.syncStdPlayButtonIcon = function () {
+        if (!stdPlayIcon) return;
+        if (video.paused) {
+          stdPlayIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        } else {
+          stdPlayIcon.innerHTML =
+            '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+        }
+      };
+
+      window.updateStdPlaybackBar = function (curTime, totalTime) {
+        const safeTotal =
+          totalTime && isFinite(totalTime) && totalTime > 0 ? totalTime : 0;
+        const safeCur = Math.max(
+          0,
+          Math.min(
+            safeTotal || Infinity,
+            isFinite(curTime) ? curTime : 0,
+          ),
+        );
+        const pct = safeTotal > 0 ? (safeCur / safeTotal) * 100 : 0;
+        if (stdCurrentTimeEl) {
+          stdCurrentTimeEl.textContent = formatMmSs(safeCur);
+        }
+        if (stdTotalTimeEl) {
+          stdTotalTimeEl.textContent = formatMmSs(safeTotal);
+        }
+        if (stdProgressFill) {
+          stdProgressFill.style.width = `${pct}%`;
+        }
+        if (stdProgressThumb) {
+          stdProgressThumb.style.left = `${pct}%`;
+        }
+        if (stdProgressLoop) {
+          if (
+            safeTotal > 0 &&
+            loopRegion &&
+            loopRegion.end > loopRegion.start
+          ) {
+            stdProgressLoop.classList.remove("hidden");
+            stdProgressLoop.style.left = `${(loopRegion.start / safeTotal) * 100}%`;
+            stdProgressLoop.style.width = `${((loopRegion.end - loopRegion.start) / safeTotal) * 100}%`;
+          } else {
+            stdProgressLoop.classList.add("hidden");
+          }
+        }
+      };
+
+      if (stdPlayBtn) {
+        stdPlayBtn.addEventListener("click", () => {
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: " ",
+              code: "Space",
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        });
+      }
+
+      if (stdProgressTrack) {
+        let isStdScrubbing = false;
+        const seekFromStdClientX = (clientX) => {
+          const maxTime = Math.max(duration, ...clips.map((c) => c.end));
+          if (!maxTime || maxTime <= 0) return;
+          const rect = stdProgressTrack.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          const ratio = Math.max(
+            0,
+            Math.min(1, (clientX - rect.left) / rect.width),
+          );
+          const targetVirtualTime = ratio * maxTime;
+          savedPlayTime = targetVirtualTime;
+          let targetSourceTime = targetVirtualTime;
+          for (let c of clips) {
+            if (targetVirtualTime >= c.start && targetVirtualTime < c.end) {
+              targetSourceTime =
+                (c.sourceStart || 0) + (targetVirtualTime - c.start);
+              break;
+            }
+          }
+          if (isFinite(targetSourceTime)) {
+            video.currentTime = targetSourceTime;
+          }
+          playhead.style.left = `${ratio * 100}%`;
+          window.updateStdPlaybackBar(savedPlayTime, maxTime);
+        };
+
+        const onStdStart = (e) => {
+          isStdScrubbing = true;
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          seekFromStdClientX(clientX);
+          if (e.cancelable) e.preventDefault();
+        };
+        const onStdMove = (e) => {
+          if (!isStdScrubbing) return;
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          seekFromStdClientX(clientX);
+        };
+        const onStdEnd = () => {
+          isStdScrubbing = false;
+        };
+
+        stdProgressTrack.addEventListener("mousedown", onStdStart);
+        stdProgressTrack.addEventListener("touchstart", onStdStart, {
+          passive: false,
+        });
+        document.addEventListener("mousemove", onStdMove);
+        document.addEventListener("touchmove", onStdMove, { passive: true });
+        document.addEventListener("mouseup", onStdEnd);
+        document.addEventListener("touchend", onStdEnd);
+      }
 
       // 移除原生 timeupdate 的時間軸強制連動，完全由虛擬播放引擎 (virtualPlayEngine) 接管
       // 新增平板背景執行防護：當主頁在背景時 requestAnimationFrame 會暫停，改由 timeupdate 接手維持循環播放與區間追蹤
@@ -2789,11 +2995,12 @@
       let customRegions = [];
       let activeRegionIndex = -1;
 
-      // 在 footer 加入一個容器供按鈕放置
+      // 在 footer 加入一個容器供按鈕放置（按鈕多行換行時由 footer 自然撐開並縮放上方影片，不壓縮波形欄高）
       const footer = document.querySelector("footer");
       const regionContainer = document.createElement("div");
       regionContainer.id = "custom-regions-container";
-      regionContainer.className = "flex gap-2 p-2 px-4 flex-wrap mt-auto";
+      regionContainer.className =
+        "flex gap-2 p-2 px-4 flex-wrap max-h-44 overflow-y-auto flex-shrink-0";
       footer.appendChild(regionContainer);
 
       window.deleteCustomRegion = function (index) {
@@ -3928,7 +4135,9 @@
           const crossBtn =
             sheetWindow.document.getElementById("cross-region-btn");
           if (crossBtn) {
-            crossBtn.textContent = i18nData[lang].sheetMulti;
+            crossBtn.textContent = sheetWindow.isCrossRegionMode
+              ? i18nData[lang].multiSelectActive
+              : i18nData[lang].sheetMulti;
           }
         }
 
@@ -3948,34 +4157,41 @@
         }
       }
 
-      // --- 調整下方編輯區高度功能 ---
+      // --- 調整下方波形視窗高度功能（只調整波形欄高，自定義按鈕列固定自然排列，改為調整上方影片尺寸） ---
       const resizer = document.getElementById("resizer");
       const editorFooter = document.getElementById("editor-footer");
       let isResizingArea = false;
+      let resizeStartY = 0;
+      let resizeStartTimelineH = 88;
 
       function startResize(e) {
         isResizingArea = true;
+        resizeStartY = e.type.includes("touch")
+          ? e.touches[0].clientY
+          : e.clientY;
+        resizeStartTimelineH = timelineContainer
+          ? timelineContainer.getBoundingClientRect().height
+          : 88;
         document.body.style.cursor = "row-resize";
         document.body.style.userSelect = "none"; // 防止拖曳時反白選取到文字
       }
 
       function doResize(e) {
-        if (!isResizingArea) return;
+        if (!isResizingArea || !timelineContainer) return;
 
         // 支援滑鼠與觸控的 Y 座標取得
         const clientY = e.type.includes("touch")
           ? e.touches[0].clientY
           : e.clientY;
 
-        // 計算新的高度：視窗總高度 - 目前的 Y 座標
-        let newHeight = window.innerHeight - clientY;
+        // 向上拖拉增大波形高度，向下拖拉縮小波形高度（自動調整上方影片區域高度）
+        const deltaY = resizeStartY - clientY;
+        let newTimelineH = Math.round(resizeStartTimelineH + deltaY);
+        const maxTimelineH = Math.max(88, Math.floor(window.innerHeight * 0.4));
+        if (newTimelineH < 56) newTimelineH = 56;
+        if (newTimelineH > maxTimelineH) newTimelineH = maxTimelineH;
 
-        // 設定最小高度與最大高度限制，避免將上方影片或下方介面壓扁破版
-        if (newHeight < 100) newHeight = 100;
-        if (newHeight > window.innerHeight - 150)
-          newHeight = window.innerHeight - 150;
-
-        editorFooter.style.height = newHeight + "px";
+        timelineContainer.style.height = newTimelineH + "px";
       }
 
       function stopResize() {
@@ -8614,7 +8830,8 @@
               e.target.classList.contains("remove-anchor-btn") &&
               !e.shiftKey &&
               !window.isMultiSelectRegionMode &&
-              !shiftTapState.isDown
+              !shiftTapState.isDown &&
+              !win.isCrossRegionMode
             ) {
               const idx = pdfAnchors.findIndex(
                 (a) => a.regionName === anchor.regionName,
@@ -8645,7 +8862,9 @@
                 anchor,
               );
               const isShift =
-                !!(e && e.shiftKey) || Boolean(window.isMultiSelectRegionMode);
+                !!(e && e.shiftKey) ||
+                Boolean(window.isMultiSelectRegionMode) ||
+                Boolean(win.isCrossRegionMode);
               if (typeof window.navigateToRegion === "function") {
                 window.navigateToRegion(reg, regIndex, isShift);
               }
@@ -8727,13 +8946,23 @@
             sheetWindow.document.getElementById("cross-region-btn");
           if (crossBtn) {
             crossBtn.addEventListener("click", () => {
-              sheetWindow.isCrossRegionMode = !sheetWindow.isCrossRegionMode;
+              const wasActive = Boolean(sheetWindow.isCrossRegionMode);
+              sheetWindow.isCrossRegionMode = !wasActive;
+              const langDict = i18nData[currentLang] || i18nData.tw;
               crossBtn.style.background = sheetWindow.isCrossRegionMode
                 ? "#2563eb"
                 : "#4b5563";
-              if (!sheetWindow.isCrossRegionMode) {
+              crossBtn.textContent = sheetWindow.isCrossRegionMode
+                ? langDict.multiSelectActive || "多選中"
+                : langDict.sheetMulti || "多選";
+              syncMultiSelectDeleteLockUI();
+              if (wasActive) {
                 sheetWindow.crossRegionSelected = [];
-                window.updateSheetWindowUI();
+                if (typeof window.clearRegionSelection === "function") {
+                  window.clearRegionSelection();
+                } else {
+                  window.updateSheetWindowUI();
+                }
               }
             });
           }

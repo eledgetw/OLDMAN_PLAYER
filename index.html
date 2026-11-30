@@ -3848,6 +3848,8 @@
           multiSelect: "多選",
           multiSelectActive: "多選中",
           sheetCenter: "置中",
+          sheetFold: "收合",
+          sheetMulti: "多選",
         },
         en: {
           appTitle: "OLDMAN'S Player",
@@ -3876,6 +3878,8 @@
           multiSelect: "Multi",
           multiSelectActive: "Multi ✓",
           sheetCenter: "Center",
+          sheetFold: "Fold",
+          sheetMulti: "Multi",
         },
       };
 
@@ -3903,7 +3907,7 @@
           currentModeText.textContent = i18nData[lang].modeB;
         }
 
-        // 同步更新「多選」按鈕與樂譜視窗「置中」按鈕語言
+        // 同步更新「多選」按鈕與樂譜視窗按鈕語言（置中 / 收合 / 多選）
         updateMultiSelectBtnUI();
         if (
           typeof sheetWindow !== "undefined" &&
@@ -3915,6 +3919,16 @@
             sheetWindow.document.getElementById("zoom-center-btn");
           if (centerBtn) {
             centerBtn.textContent = i18nData[lang].sheetCenter;
+          }
+          const foldBtn =
+            sheetWindow.document.getElementById("toggle-sidebar-btn");
+          if (foldBtn) {
+            foldBtn.textContent = i18nData[lang].sheetFold;
+          }
+          const crossBtn =
+            sheetWindow.document.getElementById("cross-region-btn");
+          if (crossBtn) {
+            crossBtn.textContent = i18nData[lang].sheetMulti;
           }
         }
 
@@ -4161,6 +4175,10 @@
         const centerBtnLabel =
           (i18nData[currentLang] && i18nData[currentLang].sheetCenter) ||
           "置中";
+        const foldBtnLabel =
+          (i18nData[currentLang] && i18nData[currentLang].sheetFold) || "收合";
+        const sheetMultiBtnLabel =
+          (i18nData[currentLang] && i18nData[currentLang].sheetMulti) || "多選";
         const sheetFaviconHref =
           document.querySelector('link[rel="icon"]')?.getAttribute("href") || "";
 
@@ -4199,6 +4217,8 @@
                     .btn.tb-icon-btn:hover { background: #6b7280; }
                     .btn.tb-mini-btn { height: 32px; min-width: clamp(24px, 3vw, 32px); padding: 0 clamp(4px, 0.7vw, 9px); font-size: clamp(12px, 1.4vw, 15px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; white-space: nowrap; line-height: 1; }
                     .btn.tb-wide-btn { height: 32px; min-width: clamp(36px, 5vw, 52px); padding: 0 clamp(10px, 1.5vw, 18px); font-size: clamp(14px, 1.5vw, 16px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; white-space: nowrap; line-height: 1; }
+                    .btn.tb-text-btn { background: #4b5563; height: 32px; padding: 0 clamp(6px, 1vw, 11px); font-size: clamp(11px, 1.3vw, 13px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; white-space: nowrap; line-height: 1; min-width: 0; }
+                    .btn.tb-text-btn:hover { background: #6b7280; }
                     .btn#export-pdf-btn { background: #059669; height: 32px; padding: 0 clamp(6px, 1vw, 12px); font-size: clamp(11px, 1.3vw, 13px); font-weight: bold; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; white-space: nowrap; }
                     .btn#export-pdf-btn:hover { background: #047857; }
                     .tb-zoom-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; background: #374151; height: 32px; padding: 0 8px; border-radius: 6px; width: 100%; min-width: 0; box-sizing: border-box; }
@@ -4212,6 +4232,7 @@
                         .btn.child-speed-btn { height: 28px; padding: 0 4px; font-size: 10px; }
                         .btn.tb-icon-btn, .btn.tb-mini-btn { height: 28px; min-width: 22px; padding: 0 4px; font-size: 12px; }
                         .btn.tb-wide-btn { height: 28px; min-width: 34px; padding: 0 8px; font-size: 13px; }
+                        .btn.tb-text-btn { height: 28px; padding: 0 5px; font-size: 10px; }
                         .btn#export-pdf-btn { height: 28px; padding: 0 6px; font-size: 10px; }
                         .tb-zoom-row { height: 28px; padding: 0 6px; gap: 4px; }
                         .btn.zoom-preset-btn { height: 22px; padding: 0 5px; font-size: 10px; }
@@ -4320,6 +4341,11 @@
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
                             <button class="btn tb-wide-btn" id="zoom-center-btn" style="background:#3b82f6;" title="自動調整譜面寬度並置中">${centerBtnLabel}</button>
+                        </div>
+                        <span class="toolbar-sep" aria-hidden="true">|</span>
+                        <div class="toolbar-group">
+                            <button class="btn tb-text-btn toggle-sidebar-btn" id="toggle-sidebar-btn" title="展開 / 收合右側區塊列表" onclick="const s = document.getElementById('sheet-regions-list'); const resizer = document.getElementById('v-resizer'); if(!s) return; const isCollapsed = s.classList.toggle('collapsed'); if(resizer) resizer.style.display = isCollapsed ? 'none' : 'block'; this.style.background = isCollapsed ? '#4b5563' : '#2563eb';">${foldBtnLabel}</button>
+                            <button class="btn tb-text-btn" id="cross-region-btn" title="點擊啟用多選跨區播放">${sheetMultiBtnLabel}</button>
                         </div>
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
@@ -4577,14 +4603,7 @@
                         .sidebar.collapsed { min-width: 0 !important; width: 0 !important; padding: 0 !important; border-left: none !important; overflow: hidden; }
                         .sidebar.collapsed * { display: none !important; }
                     </style>
-                    <div class="sidebar collapsed" id="sheet-regions-list">
-                        <div id="sidebar-top-container" style="margin-bottom:8px; display:flex; gap:4px; justify-content:center;">
-                            <button class="btn toggle-sidebar-btn" style="width:100%; padding:4px 8px; font-size:12px; background:#4b5563; white-space:nowrap;" onclick="const s = document.getElementById('sheet-regions-list'); const resizer = document.getElementById('v-resizer'); const expandBtn = document.getElementById('expand-sidebar-btn'); s.classList.add('collapsed'); resizer.style.display = 'none'; if(expandBtn) expandBtn.style.display = 'flex';">收合 ▶</button>
-                            <button id="cross-region-btn" class="btn" style="width:100%; padding:4px 8px; font-size:12px; background:#4b5563; white-space:nowrap;" title="點擊啟用跨區多選">跨區</button>
-                        </div>
-                    </div>
-                    <!-- 收合後浮動在右上角的展開按鈕 -->
-                    <button id="expand-sidebar-btn" class="btn" style="display:flex; position:absolute; right:12px; top:12px; z-index:95; background:rgba(31,41,55,0.9); border:1px solid #4b5563; box-shadow:0 4px 12px rgba(0,0,0,0.5); padding:6px 12px; font-size:12px; align-items:center; gap:4px;" onclick="const s = document.getElementById('sheet-regions-list'); const resizer = document.getElementById('v-resizer'); s.classList.remove('collapsed'); resizer.style.display = 'block'; this.style.display = 'none';">◀ 區塊</button>
+                    <div class="sidebar collapsed" id="sheet-regions-list"></div>
                 </div>
                 <!-- 底部頁數進度條 -->
                 <div id="sheet-page-indicator" style="position:fixed; bottom:0; left:0; right:0; height:24px; background:rgba(17,24,39,0.85); backdrop-filter:blur(4px); border-top:1px solid #374151; z-index:150; display:none; align-items:center; user-select:none; pointer-events:none;">

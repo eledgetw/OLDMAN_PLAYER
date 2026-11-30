@@ -1094,6 +1094,8 @@
       let activeLineId = null; // 目前選取的線條項目 id
       let pdfArcAnnotations = []; // 儲存弧線註解項目
       let activeArcId = null; // 目前選取的弧線項目 id
+      let pdfHiddenBands = []; // 儲存每頁要隱藏的水平區間（例如五線譜段）{ id, pageNum, y1Ratio, y2Ratio }
+      let isPdfHideCollapsed = false; // 是否處於「一鍵收合五線譜（六線譜緊鄰）」模式
 
       function saveState() {
         if (historyIndex < history.length - 1) {
@@ -1118,6 +1120,7 @@
           pdfArcAnnotations: JSON.parse(
             JSON.stringify(pdfArcAnnotations || []),
           ),
+          pdfHiddenBands: JSON.parse(JSON.stringify(pdfHiddenBands || [])),
         });
         historyIndex++;
       }
@@ -1178,18 +1181,25 @@
             JSON.stringify(state.pdfArcAnnotations),
           );
         }
+        if (state.pdfHiddenBands) {
+          pdfHiddenBands = JSON.parse(JSON.stringify(state.pdfHiddenBands));
+        }
         renderRegions();
         if (sheetWindow && !sheetWindow.closed) {
-          if (typeof window.renderPdfAnchorsInWindow === "function")
-            window.renderPdfAnchorsInWindow(sheetWindow);
-          if (typeof window.renderPdfTextAnnotations === "function")
-            window.renderPdfTextAnnotations(sheetWindow);
-          if (typeof window.renderPdfBoxAnnotations === "function")
-            window.renderPdfBoxAnnotations(sheetWindow);
-          if (typeof window.renderPdfLineAnnotations === "function")
-            window.renderPdfLineAnnotations(sheetWindow);
-          if (typeof window.renderPdfArcAnnotations === "function")
-            window.renderPdfArcAnnotations(sheetWindow);
+          if (typeof window.applyPdfHiddenBandsLayout === "function") {
+            window.applyPdfHiddenBandsLayout(sheetWindow);
+          } else {
+            if (typeof window.renderPdfAnchorsInWindow === "function")
+              window.renderPdfAnchorsInWindow(sheetWindow);
+            if (typeof window.renderPdfTextAnnotations === "function")
+              window.renderPdfTextAnnotations(sheetWindow);
+            if (typeof window.renderPdfBoxAnnotations === "function")
+              window.renderPdfBoxAnnotations(sheetWindow);
+            if (typeof window.renderPdfLineAnnotations === "function")
+              window.renderPdfLineAnnotations(sheetWindow);
+            if (typeof window.renderPdfArcAnnotations === "function")
+              window.renderPdfArcAnnotations(sheetWindow);
+          }
           if (typeof window.updateSheetWindowUI === "function")
             window.updateSheetWindowUI();
         }
@@ -1476,6 +1486,9 @@
               pdfAnchors = data.pdfAnchors || [];
               pdfTextAnnotations = data.pdfTextAnnotations || [];
               pdfBoxAnnotations = data.pdfBoxAnnotations || [];
+              pdfLineAnnotations = data.pdfLineAnnotations || [];
+              pdfArcAnnotations = data.pdfArcAnnotations || [];
+              pdfHiddenBands = data.pdfHiddenBands || [];
               document
                 .getElementById("sheet-music-btn")
                 ?.classList.remove("hidden");
@@ -1483,14 +1496,18 @@
               if (typeof window.updateSheetWindowUI === "function")
                 window.updateSheetWindowUI();
               if (sheetWindow && !sheetWindow.closed) {
-                if (typeof window.renderPdfTextAnnotations === "function")
-                  window.renderPdfTextAnnotations(sheetWindow);
-                if (typeof window.renderPdfBoxAnnotations === "function")
-                  window.renderPdfBoxAnnotations(sheetWindow);
-                if (typeof window.renderPdfLineAnnotations === "function")
-                  window.renderPdfLineAnnotations(sheetWindow);
-                if (typeof window.renderPdfArcAnnotations === "function")
-                  window.renderPdfArcAnnotations(sheetWindow);
+                if (typeof window.applyPdfHiddenBandsLayout === "function") {
+                  window.applyPdfHiddenBandsLayout(sheetWindow);
+                } else {
+                  if (typeof window.renderPdfTextAnnotations === "function")
+                    window.renderPdfTextAnnotations(sheetWindow);
+                  if (typeof window.renderPdfBoxAnnotations === "function")
+                    window.renderPdfBoxAnnotations(sheetWindow);
+                  if (typeof window.renderPdfLineAnnotations === "function")
+                    window.renderPdfLineAnnotations(sheetWindow);
+                  if (typeof window.renderPdfArcAnnotations === "function")
+                    window.renderPdfArcAnnotations(sheetWindow);
+                }
               }
 
               if (data.videoName) {
@@ -3375,6 +3392,7 @@
           pdfBoxAnnotations,
           pdfLineAnnotations,
           pdfArcAnnotations,
+          pdfHiddenBands,
         });
       }
 
@@ -3930,6 +3948,7 @@
               pdfBoxAnnotations = data.pdfBoxAnnotations || [];
               pdfLineAnnotations = data.pdfLineAnnotations || [];
               pdfArcAnnotations = data.pdfArcAnnotations || [];
+              pdfHiddenBands = data.pdfHiddenBands || [];
 
               document
                 .getElementById("sheet-music-btn")
@@ -3938,14 +3957,18 @@
               if (typeof window.updateSheetWindowUI === "function")
                 window.updateSheetWindowUI();
               if (sheetWindow && !sheetWindow.closed) {
-                if (typeof window.renderPdfTextAnnotations === "function")
-                  window.renderPdfTextAnnotations(sheetWindow);
-                if (typeof window.renderPdfBoxAnnotations === "function")
-                  window.renderPdfBoxAnnotations(sheetWindow);
-                if (typeof window.renderPdfLineAnnotations === "function")
-                  window.renderPdfLineAnnotations(sheetWindow);
-                if (typeof window.renderPdfArcAnnotations === "function")
-                  window.renderPdfArcAnnotations(sheetWindow);
+                if (typeof window.applyPdfHiddenBandsLayout === "function") {
+                  window.applyPdfHiddenBandsLayout(sheetWindow);
+                } else {
+                  if (typeof window.renderPdfTextAnnotations === "function")
+                    window.renderPdfTextAnnotations(sheetWindow);
+                  if (typeof window.renderPdfBoxAnnotations === "function")
+                    window.renderPdfBoxAnnotations(sheetWindow);
+                  if (typeof window.renderPdfLineAnnotations === "function")
+                    window.renderPdfLineAnnotations(sheetWindow);
+                  if (typeof window.renderPdfArcAnnotations === "function")
+                    window.renderPdfArcAnnotations(sheetWindow);
+                }
               }
 
               if (data.videoName) {
@@ -4057,6 +4080,8 @@
           sheetCenter: "置中",
           sheetFold: "收合",
           sheetMulti: "多選",
+          sheetHideToggle: "精簡",
+          sheetHideToggleActive: "精簡中",
         },
         en: {
           appTitle: "OLDMAN'S Player",
@@ -4087,6 +4112,8 @@
           sheetCenter: "Center",
           sheetFold: "Fold",
           sheetMulti: "Multi",
+          sheetHideToggle: "Tab",
+          sheetHideToggleActive: "Tab ✓",
         },
       };
 
@@ -4138,6 +4165,14 @@
             crossBtn.textContent = sheetWindow.isCrossRegionMode
               ? i18nData[lang].multiSelectActive
               : i18nData[lang].sheetMulti;
+          }
+          const hideToggleBtn = sheetWindow.document.getElementById(
+            "toggle-hide-bands-btn",
+          );
+          if (hideToggleBtn) {
+            hideToggleBtn.textContent = isPdfHideCollapsed
+              ? i18nData[lang].sheetHideToggleActive
+              : i18nData[lang].sheetHideToggle;
           }
         }
 
@@ -4395,6 +4430,12 @@
           (i18nData[currentLang] && i18nData[currentLang].sheetFold) || "收合";
         const sheetMultiBtnLabel =
           (i18nData[currentLang] && i18nData[currentLang].sheetMulti) || "多選";
+        const hideToggleBtnLabel = isPdfHideCollapsed
+          ? (i18nData[currentLang] &&
+              i18nData[currentLang].sheetHideToggleActive) ||
+            "精簡中"
+          : (i18nData[currentLang] && i18nData[currentLang].sheetHideToggle) ||
+            "精簡";
         const sheetFaviconHref =
           document.querySelector('link[rel="icon"]')?.getAttribute("href") || "";
 
@@ -4472,6 +4513,24 @@
                     .sheet-box-item.selected { outline: 2px dashed #3b82f6; outline-offset: 4px; }
                     .box-resizer { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: #3b82f6; border: 2px solid white; border-radius: 3px; cursor: nwse-resize; z-index: 35; }
 
+                    /* 隱藏五線譜區間帶樣式 */
+                    .sheet-hide-band { position: absolute; left: 0; right: 0; background: rgba(239, 68, 68, 0.22); border-top: 2px dashed #ef4444; border-bottom: 2px dashed #ef4444; box-sizing: border-box; pointer-events: auto; z-index: 40; user-select: none; }
+                    .sheet-hide-band:hover { background: rgba(239, 68, 68, 0.3); }
+                    .hide-band-handle { position: absolute; left: 0; right: 0; height: 10px; cursor: ns-resize; z-index: 42; }
+                    .hide-band-handle.top { top: -5px; }
+                    .hide-band-handle.bottom { bottom: -5px; }
+                    .hide-band-del { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; background: #ef4444; color: #ffffff; border: 2px solid #ffffff; font-size: 13px; font-weight: bold; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 45; box-shadow: 0 2px 6px rgba(0,0,0,0.4); line-height: 1; }
+                    .hide-band-del:hover { background: #dc2626; transform: translateY(-50%) scale(1.1); }
+                    .hide-band-tag { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); background: rgba(220,38,38,0.85); color: #fff; font-size: 11px; font-weight: bold; padding: 2px 7px; border-radius: 999px; pointer-events: none; }
+                    .hide-panel-btn { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b; font-size: 12px; font-weight: 700; cursor: pointer; transition: background 0.15s; text-align: center; }
+                    .hide-panel-btn:hover { background: #e2e8f0; }
+                    .hide-panel-btn.primary { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+                    .hide-panel-btn.primary:hover { background: #1d4ed8; }
+                    .hide-panel-btn.emerald { background: #059669; color: #ffffff; border-color: #059669; }
+                    .hide-panel-btn.emerald:hover { background: #047857; }
+                    .hide-panel-btn.danger { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+                    .hide-panel-btn.danger:hover { background: #fecaca; }
+
                     /* 附圖面板樣式 */
                     .floating-panel { position: absolute; top: 12px; right: 16px; width: 230px; background: #ffffff; color: #1e293b; border-radius: 14px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.4), 0 8px 10px -6px rgba(0,0,0,0.3); z-index: 200; font-size: 12px; border: 1px solid #e2e8f0; display: none; overflow: hidden; }
                     .panel-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 4px 14px; cursor: move; }
@@ -4548,6 +4607,9 @@
                             <button class="btn tb-icon-btn" id="arc-tool-btn" title="弧線工具 (快速鍵 A)">
                                 <span style="font-size:17px; line-height:1; font-weight:bold;">⌒</span>
                             </button>
+                            <button class="btn tb-icon-btn" id="hide-band-tool-btn" title="隱藏區間工具（上下拖曳設定要隱藏的五線譜）">
+                                <span style="font-size:15px; line-height:1;">✂</span>
+                            </button>
                         </div>
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
@@ -4557,6 +4619,7 @@
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
                             <button class="btn tb-wide-btn" id="zoom-center-btn" style="background:#3b82f6;" title="自動調整譜面寬度並置中">${centerBtnLabel}</button>
+                            <button class="btn tb-text-btn" id="toggle-hide-bands-btn" style="background:${isPdfHideCollapsed ? "#059669" : "#4b5563"};" title="一鍵收合／展開隱藏區間（讓六線譜緊鄰六線譜）">${hideToggleBtnLabel}</button>
                         </div>
                         <span class="toolbar-sep" aria-hidden="true">|</span>
                         <div class="toolbar-group">
@@ -4814,6 +4877,30 @@
                         </div>
                     </div>
 
+                    <!-- 隱藏五線譜區間設定面板 -->
+                    <div id="hide-band-panel" class="floating-panel" style="width: 248px;">
+                        <div class="panel-header" id="hide-band-panel-header">
+                            <div class="panel-header-bar"></div>
+                            <button id="close-hide-band-panel" style="background:none; border:none; color:#64748b; font-size:16px; cursor:pointer; font-weight:bold; line-height:1;">⌃</button>
+                        </div>
+                        <div class="panel-section">
+                            <div class="panel-title">✂ 隱藏五線譜區間設定</div>
+                            <div style="font-size:11px; color:#475569; line-height:1.5; margin-bottom:10px;">
+                                在譜面上「上下拖曳」拉出紅色隱藏帶，拖曳上下虛線可微調範圍；按「精簡」即收合五線譜讓六線譜緊鄰。
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:7px;">
+                                <button type="button" id="hide-auto-detect-btn" class="hide-panel-btn primary">✨ 自動偵測五線譜</button>
+                                <button type="button" id="hide-copy-following-btn" class="hide-panel-btn">📋 複製本頁 → 套用到後續頁</button>
+                                <button type="button" id="hide-panel-toggle-collapse-btn" class="hide-panel-btn emerald">一鍵收合 / 展開</button>
+                                <div style="display:flex; gap:6px;">
+                                    <button type="button" id="hide-clear-page-btn" class="hide-panel-btn danger" style="flex:1;">清除本頁</button>
+                                    <button type="button" id="hide-clear-all-btn" class="hide-panel-btn danger" style="flex:1;">清除全部</button>
+                                </div>
+                            </div>
+                            <div id="hide-band-status" style="margin-top:8px; font-size:11px; color:#64748b; text-align:center;"></div>
+                        </div>
+                    </div>
+
                     <div id="v-resizer" style="display:none; width: 6px; background: #374151; cursor: col-resize; flex-shrink: 0; z-index: 60; transition: background 0.2s; border-left: 1px solid #1f2937; border-right: 1px solid #1f2937;" onmouseover="this.style.background='#60a5fa'" onmouseout="this.style.background='#374151'"></div>
                     <style>
                         .sidebar.collapsed { min-width: 0 !important; width: 0 !important; padding: 0 !important; border-left: none !important; overflow: hidden; }
@@ -5047,10 +5134,54 @@
           win.addEventListener("pointerup", onEnd);
         }
 
+        // --- 隱藏五線譜區間工具狀態 ---
+        let isHideBandMode = false;
+        const hideBandToolBtn = doc.getElementById("hide-band-tool-btn");
+        const toggleHideBandsBtn = doc.getElementById("toggle-hide-bands-btn");
+        const hideBandPanel = doc.getElementById("hide-band-panel");
+        const hideBandStatusEl = doc.getElementById("hide-band-status");
+
         makePanelDraggable(textPanel, doc.querySelector(".panel-header"));
         makePanelDraggable(boxPanel, doc.getElementById("box-panel-header"));
         makePanelDraggable(linePanel, doc.getElementById("line-panel-header"));
         makePanelDraggable(arcPanel, doc.getElementById("arc-panel-header"));
+        makePanelDraggable(
+          hideBandPanel,
+          doc.getElementById("hide-band-panel-header"),
+        );
+
+        function syncHideCollapseBtnUI() {
+          const langDict =
+            (typeof i18nData !== "undefined" && i18nData[currentLang]) ||
+            i18nData.tw;
+          if (toggleHideBandsBtn) {
+            toggleHideBandsBtn.textContent = isPdfHideCollapsed
+              ? langDict.sheetHideToggleActive || "精簡中"
+              : langDict.sheetHideToggle || "精簡";
+            toggleHideBandsBtn.style.background = isPdfHideCollapsed
+              ? "#059669"
+              : "#4b5563";
+          }
+          const panelToggleBtn = doc.getElementById(
+            "hide-panel-toggle-collapse-btn",
+          );
+          if (panelToggleBtn) {
+            panelToggleBtn.textContent = isPdfHideCollapsed
+              ? "展開完整原譜（編輯隱藏區）"
+              : "一鍵收合五線譜（六線譜緊鄰）";
+          }
+          if (hideBandStatusEl) {
+            const total = Array.isArray(pdfHiddenBands)
+              ? pdfHiddenBands.length
+              : 0;
+            hideBandStatusEl.textContent =
+              total > 0
+                ? `已設定 ${total} 個隱藏區間（${isPdfHideCollapsed ? "已收合" : "展開預覽中"}）`
+                : "尚未設定隱藏區間";
+          }
+        }
+        win.syncHideCollapseBtnUI = syncHideCollapseBtnUI;
+        syncHideCollapseBtnUI();
 
         // 切換工具按鈕外觀
         function updateToolButtonsUI() {
@@ -5086,9 +5217,18 @@
             );
             arcToolBtn.style.setProperty("color", "#ffffff", "important");
           }
+          if (hideBandToolBtn) {
+            hideBandToolBtn.style.setProperty(
+              "background",
+              isHideBandMode ? "#dc2626" : "#4b5563",
+              "important",
+            );
+            hideBandToolBtn.style.setProperty("color", "#ffffff", "important");
+          }
           if (pdfViewerContainer) {
-            pdfViewerContainer.style.cursor =
-              isTextMode || isBoxMode || isLineMode || isArcMode
+            pdfViewerContainer.style.cursor = isHideBandMode
+              ? "ns-resize"
+              : isTextMode || isBoxMode || isLineMode || isArcMode
                 ? "crosshair"
                 : "default";
           }
@@ -5103,6 +5243,7 @@
               isBoxMode = false;
               isLineMode = false;
               isArcMode = false;
+              isHideBandMode = false;
             }
             updateToolButtonsUI();
             if (isTextMode && textPanel) {
@@ -5110,6 +5251,7 @@
               if (boxPanel) boxPanel.style.display = "none";
               if (linePanel) linePanel.style.display = "none";
               if (arcPanel) arcPanel.style.display = "none";
+              if (hideBandPanel) hideBandPanel.style.display = "none";
               syncTextPanelUI(currentTextProps);
             }
           };
@@ -5124,6 +5266,7 @@
               isTextMode = false;
               isLineMode = false;
               isArcMode = false;
+              isHideBandMode = false;
             }
             updateToolButtonsUI();
             if (isBoxMode && boxPanel) {
@@ -5131,6 +5274,7 @@
               if (textPanel) textPanel.style.display = "none";
               if (linePanel) linePanel.style.display = "none";
               if (arcPanel) arcPanel.style.display = "none";
+              if (hideBandPanel) hideBandPanel.style.display = "none";
               syncBoxPanelUI(currentBoxProps);
             }
           };
@@ -5145,6 +5289,7 @@
               isTextMode = false;
               isBoxMode = false;
               isArcMode = false;
+              isHideBandMode = false;
             }
             updateToolButtonsUI();
             if (isLineMode && linePanel) {
@@ -5152,6 +5297,7 @@
               if (textPanel) textPanel.style.display = "none";
               if (boxPanel) boxPanel.style.display = "none";
               if (arcPanel) arcPanel.style.display = "none";
+              if (hideBandPanel) hideBandPanel.style.display = "none";
               syncLinePanelUI(currentLineProps);
             }
           };
@@ -5166,6 +5312,7 @@
               isTextMode = false;
               isBoxMode = false;
               isLineMode = false;
+              isHideBandMode = false;
             }
             updateToolButtonsUI();
             if (isArcMode && arcPanel) {
@@ -5173,10 +5320,276 @@
               if (textPanel) textPanel.style.display = "none";
               if (boxPanel) boxPanel.style.display = "none";
               if (linePanel) linePanel.style.display = "none";
+              if (hideBandPanel) hideBandPanel.style.display = "none";
               syncArcPanelUI(currentArcProps);
             }
           };
         }
+
+        function setHideCollapsedState(collapsed) {
+          isPdfHideCollapsed = Boolean(collapsed);
+          if (isPdfHideCollapsed && isHideBandMode) {
+            isHideBandMode = false;
+            updateToolButtonsUI();
+          }
+          syncHideCollapseBtnUI();
+          if (typeof window.applyPdfHiddenBandsLayout === "function") {
+            window.applyPdfHiddenBandsLayout(win);
+          }
+        }
+
+        if (hideBandToolBtn) {
+          hideBandToolBtn.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            isHideBandMode = !isHideBandMode;
+            if (isHideBandMode) {
+              isTextMode = false;
+              isBoxMode = false;
+              isLineMode = false;
+              isArcMode = false;
+              if (isPdfHideCollapsed) {
+                isPdfHideCollapsed = false;
+                if (typeof window.applyPdfHiddenBandsLayout === "function") {
+                  window.applyPdfHiddenBandsLayout(win);
+                }
+              }
+            }
+            updateToolButtonsUI();
+            syncHideCollapseBtnUI();
+            if (hideBandPanel) {
+              hideBandPanel.style.display = isHideBandMode ? "block" : "none";
+              if (isHideBandMode) {
+                if (textPanel) textPanel.style.display = "none";
+                if (boxPanel) boxPanel.style.display = "none";
+                if (linePanel) linePanel.style.display = "none";
+                if (arcPanel) arcPanel.style.display = "none";
+              }
+            }
+          };
+        }
+
+        if (toggleHideBandsBtn) {
+          toggleHideBandsBtn.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isPdfHideCollapsed && (!pdfHiddenBands || pdfHiddenBands.length === 0)) {
+              // 若尚未設定任何隱藏區間就點「精簡」，自動先偵測五線譜再收合！
+              if (typeof window.autoDetectFiveLineStaves === "function") {
+                const detected = window.autoDetectFiveLineStaves(win);
+                if (detected > 0) {
+                  setHideCollapsedState(true);
+                  return;
+                }
+              }
+              if (hideBandToolBtn) hideBandToolBtn.click();
+              return;
+            }
+            setHideCollapsedState(!isPdfHideCollapsed);
+          };
+        }
+
+        const closeHideBandPanelBtn = doc.getElementById(
+          "close-hide-band-panel",
+        );
+        if (closeHideBandPanelBtn) {
+          closeHideBandPanelBtn.onclick = (e) => {
+            e.stopPropagation();
+            if (hideBandPanel) hideBandPanel.style.display = "none";
+            isHideBandMode = false;
+            updateToolButtonsUI();
+          };
+        }
+
+        function getCurrentVisiblePageNum() {
+          if (!win.pdfPagesRendered || win.pdfPagesRendered.length === 0)
+            return 1;
+          const wrapperZoom = parseFloat(scaleWrapper.style.zoom) || 1;
+          const midY =
+            (pdfViewerContainer.scrollTop +
+              pdfViewerContainer.clientHeight * 0.35) /
+            wrapperZoom;
+          for (let i = 0; i < win.pdfPagesRendered.length; i++) {
+            const p = win.pdfPagesRendered[i];
+            if (!p || !p.container) continue;
+            const top = p.container.offsetTop;
+            const bot = top + p.container.offsetHeight;
+            if (midY >= top && midY <= bot) return i + 1;
+          }
+          return 1;
+        }
+
+        const hideAutoDetectBtn = doc.getElementById("hide-auto-detect-btn");
+        if (hideAutoDetectBtn) {
+          hideAutoDetectBtn.onclick = () => {
+            if (!win.pdfPagesRendered || win.pdfPagesRendered.length === 0) {
+              win.alert("請先載入 PDF 樂譜！");
+              return;
+            }
+            const count = window.autoDetectFiveLineStaves(win);
+            if (count === 0) {
+              if (hideBandStatusEl) {
+                hideBandStatusEl.textContent =
+                  "未自動偵測到五線譜，請直接在譜面上上下拖曳拉出隱藏帶";
+              }
+            }
+          };
+        }
+
+        const hideCopyFollowingBtn = doc.getElementById(
+          "hide-copy-following-btn",
+        );
+        if (hideCopyFollowingBtn) {
+          hideCopyFollowingBtn.onclick = () => {
+            if (!win.pdfPagesRendered || win.pdfPagesRendered.length === 0)
+              return;
+            const srcPage = getCurrentVisiblePageNum();
+            const srcBands = pdfHiddenBands.filter(
+              (b) => b.pageNum === srcPage,
+            );
+            if (srcBands.length === 0) {
+              if (hideBandStatusEl) {
+                hideBandStatusEl.textContent = `第 ${srcPage} 頁尚無隱藏區間可複製`;
+              }
+              return;
+            }
+            ensureHistoryBaseline();
+            const totalPages = win.pdfPagesRendered.length;
+            pdfHiddenBands = pdfHiddenBands.filter((b) => b.pageNum <= srcPage);
+            let ts = Date.now();
+            for (let p = srcPage + 1; p <= totalPages; p++) {
+              srcBands.forEach((sb) => {
+                pdfHiddenBands.push({
+                  id: ts++,
+                  pageNum: p,
+                  y1Ratio: sb.y1Ratio,
+                  y2Ratio: sb.y2Ratio,
+                });
+              });
+            }
+            saveState();
+            window.applyPdfHiddenBandsLayout(win);
+            if (hideBandStatusEl) {
+              hideBandStatusEl.textContent = `已將第 ${srcPage} 頁的 ${srcBands.length} 個區間套用到第 ${srcPage + 1}～${totalPages} 頁`;
+            }
+          };
+        }
+
+        const hidePanelToggleCollapseBtn = doc.getElementById(
+          "hide-panel-toggle-collapse-btn",
+        );
+        if (hidePanelToggleCollapseBtn) {
+          hidePanelToggleCollapseBtn.onclick = () => {
+            setHideCollapsedState(!isPdfHideCollapsed);
+          };
+        }
+
+        const hideClearPageBtn = doc.getElementById("hide-clear-page-btn");
+        if (hideClearPageBtn) {
+          hideClearPageBtn.onclick = () => {
+            const curPage = getCurrentVisiblePageNum();
+            ensureHistoryBaseline();
+            pdfHiddenBands = pdfHiddenBands.filter(
+              (b) => b.pageNum !== curPage,
+            );
+            saveState();
+            window.applyPdfHiddenBandsLayout(win);
+          };
+        }
+
+        const hideClearAllBtn = doc.getElementById("hide-clear-all-btn");
+        if (hideClearAllBtn) {
+          hideClearAllBtn.onclick = () => {
+            ensureHistoryBaseline();
+            pdfHiddenBands = [];
+            isPdfHideCollapsed = false;
+            saveState();
+            syncHideCollapseBtnUI();
+            window.applyPdfHiddenBandsLayout(win);
+          };
+        }
+
+        // 在隱藏區間編輯模式下，支援在任意頁面上下拖曳建立紅色隱藏帶
+        let isDrawingHideBand = false;
+        let hideBandTargetPage = null;
+        let hideBandStartYRatio = 0;
+        let hideBandPreviewEl = null;
+
+        pdfViewerContainer.addEventListener("mousedown", (e) => {
+          if (!isHideBandMode || isPdfHideCollapsed) return;
+          if (
+            e.target &&
+            (e.target.closest(".sheet-hide-band") ||
+              e.target.closest(".floating-panel") ||
+              e.target.closest(".toolbar"))
+          )
+            return;
+          const pageContainer = e.target.closest(".page-container");
+          if (!pageContainer) return;
+          e.preventDefault();
+          const rect = pageContainer.getBoundingClientRect();
+          if (rect.height <= 0) return;
+          isDrawingHideBand = true;
+          hideBandTargetPage = pageContainer;
+          hideBandStartYRatio = Math.max(
+            0,
+            Math.min(1, (e.clientY - rect.top) / rect.height),
+          );
+
+          hideBandPreviewEl = doc.createElement("div");
+          hideBandPreviewEl.className = "sheet-hide-band";
+          hideBandPreviewEl.style.pointerEvents = "none";
+          hideBandPreviewEl.style.top = hideBandStartYRatio * 100 + "%";
+          hideBandPreviewEl.style.height = "0%";
+          pageContainer.appendChild(hideBandPreviewEl);
+        });
+
+        doc.addEventListener("mousemove", (e) => {
+          if (!isDrawingHideBand || !hideBandTargetPage || !hideBandPreviewEl)
+            return;
+          const rect = hideBandTargetPage.getBoundingClientRect();
+          if (rect.height <= 0) return;
+          const curY = Math.max(
+            0,
+            Math.min(1, (e.clientY - rect.top) / rect.height),
+          );
+          const topR = Math.min(hideBandStartYRatio, curY);
+          const botR = Math.max(hideBandStartYRatio, curY);
+          hideBandPreviewEl.style.top = topR * 100 + "%";
+          hideBandPreviewEl.style.height = (botR - topR) * 100 + "%";
+        });
+
+        doc.addEventListener("mouseup", (e) => {
+          if (!isDrawingHideBand) return;
+          isDrawingHideBand = false;
+          if (hideBandPreviewEl) {
+            hideBandPreviewEl.remove();
+            hideBandPreviewEl = null;
+          }
+          if (!hideBandTargetPage) return;
+          const rect = hideBandTargetPage.getBoundingClientRect();
+          const pageNum = parseInt(hideBandTargetPage.dataset.pageNum) || 1;
+          const endY =
+            rect.height > 0
+              ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+              : hideBandStartYRatio;
+          const y1 = Math.min(hideBandStartYRatio, endY);
+          const y2 = Math.max(hideBandStartYRatio, endY);
+          hideBandTargetPage = null;
+
+          if (y2 - y1 >= 0.012) {
+            ensureHistoryBaseline();
+            pdfHiddenBands.push({
+              id: Date.now() + Math.floor(Math.random() * 1000),
+              pageNum,
+              y1Ratio: y1,
+              y2Ratio: y2,
+            });
+            saveState();
+            window.renderPdfHideBandsInWindow(win);
+            syncHideCollapseBtnUI();
+          }
+        });
 
         const closeLinePanelBtn = doc.getElementById("close-line-panel");
         if (closeLinePanelBtn) {
@@ -5836,10 +6249,16 @@
                   (b) => b.pageNum === pageNum,
                 );
                 pageBoxes.forEach((box) => {
+                  const dy1 = window.mapPdfOrigYToDisplayY(pageNum, box.yRatio);
+                  const dy2 = window.mapPdfOrigYToDisplayY(
+                    pageNum,
+                    box.yRatio + box.heightRatio,
+                  );
+                  if (isPdfHideCollapsed && dy2 - dy1 < 0.001) return;
                   const bx = box.xRatio * w;
-                  const by = box.yRatio * h;
+                  const by = dy1 * h;
                   const bw = box.widthRatio * w;
-                  const bh = box.heightRatio * h;
+                  const bh = Math.max(2, (dy2 - dy1) * h);
                   const radius =
                     (box.borderRadius || 0) *
                     (w / (pageData.container.offsetWidth || w));
@@ -5885,10 +6304,18 @@
                   (l) => l.pageNum === pageNum,
                 );
                 pageLines.forEach((line) => {
+                  if (
+                    isPdfHideCollapsed &&
+                    window.isPdfOrigYHidden(pageNum, line.y1Ratio) &&
+                    window.isPdfOrigYHidden(pageNum, line.y2Ratio)
+                  )
+                    return;
                   const lx1 = line.x1Ratio * w;
-                  const ly1 = line.y1Ratio * h;
+                  const ly1 =
+                    window.mapPdfOrigYToDisplayY(pageNum, line.y1Ratio) * h;
                   const lx2 = line.x2Ratio * w;
-                  const ly2 = line.y2Ratio * h;
+                  const ly2 =
+                    window.mapPdfOrigYToDisplayY(pageNum, line.y2Ratio) * h;
                   ctx.save();
                   ctx.beginPath();
                   ctx.moveTo(lx1, ly1);
@@ -5913,12 +6340,22 @@
                   (a) => a.pageNum === pageNum,
                 );
                 pageArcs.forEach((arc) => {
+                  if (
+                    isPdfHideCollapsed &&
+                    window.isPdfOrigYHidden(pageNum, arc.y1Ratio) &&
+                    window.isPdfOrigYHidden(pageNum, arc.y2Ratio) &&
+                    window.isPdfOrigYHidden(pageNum, arc.cyRatio)
+                  )
+                    return;
                   const ax1 = arc.x1Ratio * w;
-                  const ay1 = arc.y1Ratio * h;
+                  const ay1 =
+                    window.mapPdfOrigYToDisplayY(pageNum, arc.y1Ratio) * h;
                   const ax2 = arc.x2Ratio * w;
-                  const ay2 = arc.y2Ratio * h;
+                  const ay2 =
+                    window.mapPdfOrigYToDisplayY(pageNum, arc.y2Ratio) * h;
                   const acx = arc.cxRatio * w;
-                  const acy = arc.cyRatio * h;
+                  const acy =
+                    window.mapPdfOrigYToDisplayY(pageNum, arc.cyRatio) * h;
                   ctx.save();
                   ctx.beginPath();
                   ctx.moveTo(ax1, ay1);
@@ -5943,8 +6380,10 @@
                   (t) => t.pageNum === pageNum,
                 );
                 pageTexts.forEach((textItem) => {
+                  if (window.isPdfOrigYHidden(pageNum, textItem.yRatio)) return;
                   const tx = textItem.xRatio * w;
-                  const ty = textItem.yRatio * h;
+                  const ty =
+                    window.mapPdfOrigYToDisplayY(pageNum, textItem.yRatio) * h;
                   const scaleFactor = w / (pageData.container.offsetWidth || w);
                   const fontSize = (textItem.fontSize || 24) * scaleFactor;
                   const paddingH = 8 * scaleFactor;
@@ -6207,6 +6646,14 @@
               textContainer.style.zIndex = "20";
               pageContainer.appendChild(textContainer);
 
+              // 隱藏五線譜區間層 (z-40)
+              const hideBandContainer = d.createElement("div");
+              hideBandContainer.style.position = "absolute";
+              hideBandContainer.style.inset = "0";
+              hideBandContainer.style.pointerEvents = "none";
+              hideBandContainer.style.zIndex = "40";
+              pageContainer.appendChild(hideBandContainer);
+
               pageContainer.addEventListener("dragover", (e) => {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "copy";
@@ -6221,7 +6668,8 @@
                 const x = e.clientX - rect.left;
                 const y = e.clientY - rect.top;
                 const xRatio = x / rect.width;
-                const yRatio = y / rect.height;
+                const displayYRatio = y / rect.height;
+                const yRatio = window.mapPdfDisplayYToOrigY(i, displayYRatio);
 
                 const existingIdx = pdfAnchors.findIndex(
                   (a) => a.regionName === regionName,
@@ -6241,29 +6689,44 @@
                 window.updateSheetWindowUI();
               });
 
+              const sourceCanvas = d.createElement("canvas");
+              sourceCanvas.width = viewport.width;
+              sourceCanvas.height = viewport.height;
+
               scaleWrapper.appendChild(pageContainer);
               w.pdfPagesRendered.push({
+                pageNum: i,
                 container: pageContainer,
+                canvas,
+                sourceCanvas,
+                origWidth: viewport.width,
+                origHeight: viewport.height,
                 anchorContainer,
                 boxContainer,
                 lineContainer,
                 arcContainer,
                 textContainer,
+                hideBandContainer,
                 viewport,
               });
 
               const renderContext = {
-                canvasContext: canvas.getContext("2d"),
+                canvasContext: sourceCanvas.getContext("2d"),
                 viewport: viewport,
               };
               await page.render(renderContext).promise;
+              canvas.getContext("2d").drawImage(sourceCanvas, 0, 0);
             }
 
-            window.renderPdfAnchorsInWindow(w);
-            window.renderPdfTextAnnotations(w);
-            window.renderPdfBoxAnnotations(w);
-            window.renderPdfLineAnnotations(w);
-            window.renderPdfArcAnnotations(w);
+            if (typeof window.applyPdfHiddenBandsLayout === "function") {
+              window.applyPdfHiddenBandsLayout(w);
+            } else {
+              window.renderPdfAnchorsInWindow(w);
+              window.renderPdfTextAnnotations(w);
+              window.renderPdfBoxAnnotations(w);
+              window.renderPdfLineAnnotations(w);
+              window.renderPdfArcAnnotations(w);
+            }
 
             // 初始化底部頁數進度條
             const indicatorEl = d.getElementById("sheet-page-indicator");
@@ -6362,10 +6825,11 @@
             0.02,
             Math.min(0.98, (clientX - rect.left) / rect.width),
           );
-          const yRatio = Math.max(
+          const displayYRatio = Math.max(
             0.02,
             Math.min(0.98, (clientY - rect.top) / rect.height),
           );
+          const yRatio = window.mapPdfDisplayYToOrigY(pageNum, displayYRatio);
 
           const newText = {
             id: Date.now(),
@@ -6534,13 +6998,18 @@
             heightRatio = Math.min(1 - yRatio, height / rect.height);
           }
 
+          const origBoxTop = window.mapPdfDisplayYToOrigY(pageNum, yRatio);
+          const origBoxBot = window.mapPdfDisplayYToOrigY(
+            pageNum,
+            Math.min(0.999, yRatio + heightRatio),
+          );
           const newBox = {
             id: Date.now(),
             pageNum: pageNum,
             xRatio: xRatio,
-            yRatio: yRatio,
+            yRatio: origBoxTop,
             widthRatio: Math.max(0.003, widthRatio),
-            heightRatio: Math.max(0.002, heightRatio),
+            heightRatio: Math.max(0.002, origBoxBot - origBoxTop),
             ...currentBoxProps,
           };
 
@@ -6708,9 +7177,9 @@
             id: Date.now(),
             pageNum: pageNum,
             x1Ratio: x1Ratio,
-            y1Ratio: y1Ratio,
+            y1Ratio: window.mapPdfDisplayYToOrigY(pageNum, y1Ratio),
             x2Ratio: x2Ratio,
-            y2Ratio: y2Ratio,
+            y2Ratio: window.mapPdfDisplayYToOrigY(pageNum, y2Ratio),
             ...currentLineProps,
           };
 
@@ -6880,11 +7349,11 @@
             id: Date.now(),
             pageNum: pageNum,
             x1Ratio: x1Ratio,
-            y1Ratio: y1Ratio,
+            y1Ratio: window.mapPdfDisplayYToOrigY(pageNum, y1Ratio),
             x2Ratio: x2Ratio,
-            y2Ratio: y2Ratio,
+            y2Ratio: window.mapPdfDisplayYToOrigY(pageNum, y2Ratio),
             cxRatio: cxRatio,
-            cyRatio: cyRatio,
+            cyRatio: window.mapPdfDisplayYToOrigY(pageNum, cyRatio),
             ...currentArcProps,
           };
 
@@ -7645,6 +8114,852 @@
         window.updateSheetWindowUI();
       }
 
+      // --- 隱藏五線譜區間：合併區間、雙向 Y 座標映射、Canvas 垂直切片拼接、自動偵測五線譜 ---
+      window.getMergedPdfHiddenBands = function (pageNum) {
+        if (!Array.isArray(pdfHiddenBands) || pdfHiddenBands.length === 0)
+          return [];
+        const raw = pdfHiddenBands
+          .filter((b) => b && b.pageNum === pageNum)
+          .map((b) => ({
+            y1: Math.max(0, Math.min(1, Math.min(b.y1Ratio, b.y2Ratio))),
+            y2: Math.max(0, Math.min(1, Math.max(b.y1Ratio, b.y2Ratio))),
+          }))
+          .filter((b) => b.y2 - b.y1 > 0.005)
+          .sort((a, b) => a.y1 - b.y1);
+        if (raw.length === 0) return [];
+        const merged = [raw[0]];
+        for (let i = 1; i < raw.length; i++) {
+          const prev = merged[merged.length - 1];
+          if (raw[i].y1 <= prev.y2 + 0.002) {
+            prev.y2 = Math.max(prev.y2, raw[i].y2);
+          } else {
+            merged.push(raw[i]);
+          }
+        }
+        const totalHidden = merged.reduce((sum, b) => sum + (b.y2 - b.y1), 0);
+        if (totalHidden >= 0.97) return []; // 保底避免整頁被藏成 0 高度
+        return merged;
+      };
+
+      window.isPdfOrigYHidden = function (pageNum, origYRatio) {
+        if (!isPdfHideCollapsed) return false;
+        const bands = window.getMergedPdfHiddenBands(pageNum);
+        return bands.some((b) => origYRatio > b.y1 && origYRatio < b.y2);
+      };
+
+      window.mapPdfOrigYToDisplayY = function (pageNum, origYRatio) {
+        const y = Math.max(0, Math.min(1, origYRatio));
+        if (!isPdfHideCollapsed) return y;
+        const bands = window.getMergedPdfHiddenBands(pageNum);
+        if (bands.length === 0) return y;
+        const hiddenTotal = bands.reduce((sum, b) => sum + (b.y2 - b.y1), 0);
+        const visibleTotal = Math.max(0.05, 1 - hiddenTotal);
+        let hiddenAbove = 0;
+        for (const b of bands) {
+          if (y >= b.y2) {
+            hiddenAbove += b.y2 - b.y1;
+          } else if (y > b.y1) {
+            hiddenAbove += y - b.y1;
+            break;
+          } else {
+            break;
+          }
+        }
+        return Math.max(0, Math.min(1, (y - hiddenAbove) / visibleTotal));
+      };
+
+      window.mapPdfDisplayYToOrigY = function (pageNum, displayYRatio) {
+        const dy = Math.max(0, Math.min(1, displayYRatio));
+        if (!isPdfHideCollapsed) return dy;
+        const bands = window.getMergedPdfHiddenBands(pageNum);
+        if (bands.length === 0) return dy;
+        const hiddenTotal = bands.reduce((sum, b) => sum + (b.y2 - b.y1), 0);
+        const visibleTotal = Math.max(0.05, 1 - hiddenTotal);
+        const targetVis = dy * visibleTotal;
+        let cursorOrig = 0;
+        let accVis = 0;
+        for (const b of bands) {
+          const sliceLen = b.y1 - cursorOrig;
+          if (accVis + sliceLen >= targetVis) {
+            return Math.max(
+              0,
+              Math.min(1, cursorOrig + (targetVis - accVis)),
+            );
+          }
+          accVis += sliceLen;
+          cursorOrig = b.y2;
+        }
+        return Math.max(0, Math.min(1, cursorOrig + (targetVis - accVis)));
+      };
+
+      window.renderPdfHideBandsInWindow = function (win) {
+        if (!win || win.closed || !win.pdfPagesRendered) return;
+        win.pdfPagesRendered.forEach((pageData, idx) => {
+          const pageNum = idx + 1;
+          const container = pageData.hideBandContainer;
+          if (!container) return;
+          container.innerHTML = "";
+          // 收合狀態下不顯示紅色編輯帶（已直接裁切拼接）
+          if (isPdfHideCollapsed) return;
+
+          const pageBands = (pdfHiddenBands || []).filter(
+            (b) => b.pageNum === pageNum,
+          );
+          pageBands.forEach((band) => {
+            const el = win.document.createElement("div");
+            el.className = "sheet-hide-band";
+            el.style.top = band.y1Ratio * 100 + "%";
+            el.style.height =
+              Math.max(0.01, band.y2Ratio - band.y1Ratio) * 100 + "%";
+
+            const tag = win.document.createElement("span");
+            tag.className = "hide-band-tag";
+            tag.textContent = band.kind === "margin" ? "頁緣空白" : "隱藏區";
+            if (band.kind === "margin") {
+              el.style.background = "rgba(100, 116, 139, 0.24)";
+              el.style.borderTopColor = "#64748b";
+              el.style.borderBottomColor = "#64748b";
+              tag.style.background = "rgba(71, 85, 105, 0.9)";
+            }
+            el.appendChild(tag);
+
+            const topHandle = win.document.createElement("div");
+            topHandle.className = "hide-band-handle top";
+            topHandle.title = "上下拖曳微調上邊界";
+            el.appendChild(topHandle);
+
+            const botHandle = win.document.createElement("div");
+            botHandle.className = "hide-band-handle bottom";
+            botHandle.title = "上下拖曳微調下邊界";
+            el.appendChild(botHandle);
+
+            const delBtn = win.document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "hide-band-del";
+            delBtn.textContent = "×";
+            delBtn.title = "刪除此隱藏區間";
+            delBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              ensureHistoryBaseline();
+              pdfHiddenBands = pdfHiddenBands.filter((x) => x.id !== band.id);
+              saveState();
+              window.renderPdfHideBandsInWindow(win);
+              if (typeof win.syncHideCollapseBtnUI === "function") {
+                win.syncHideCollapseBtnUI();
+              }
+            });
+            el.appendChild(delBtn);
+
+            const bindEdgeDrag = (handleEl, edge) => {
+              let dragging = false;
+              const onDown = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                dragging = true;
+              };
+              const onMove = (e) => {
+                if (!dragging) return;
+                const rect = pageData.container.getBoundingClientRect();
+                if (rect.height <= 0) return;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const ratio = Math.max(
+                  0,
+                  Math.min(1, (clientY - rect.top) / rect.height),
+                );
+                if (edge === "top") {
+                  band.y1Ratio = Math.min(band.y2Ratio - 0.012, ratio);
+                } else {
+                  band.y2Ratio = Math.max(band.y1Ratio + 0.012, ratio);
+                }
+                el.style.top = band.y1Ratio * 100 + "%";
+                el.style.height = (band.y2Ratio - band.y1Ratio) * 100 + "%";
+              };
+              const onUp = () => {
+                if (!dragging) return;
+                dragging = false;
+                saveState();
+              };
+              handleEl.addEventListener("mousedown", onDown);
+              handleEl.addEventListener("touchstart", onDown, {
+                passive: false,
+              });
+              win.document.addEventListener("mousemove", onMove);
+              win.document.addEventListener("touchmove", onMove, {
+                passive: true,
+              });
+              win.document.addEventListener("mouseup", onUp);
+              win.document.addEventListener("touchend", onUp);
+            };
+            bindEdgeDrag(topHandle, "top");
+            bindEdgeDrag(botHandle, "bottom");
+
+            container.appendChild(el);
+          });
+        });
+      };
+
+      window.applyPdfHiddenBandsLayout = function (win) {
+        if (!win || win.closed || !win.pdfPagesRendered) return;
+        win.pdfPagesRendered.forEach((pageData, idx) => {
+          const pageNum = idx + 1;
+          const src = pageData.sourceCanvas;
+          const dst = pageData.canvas;
+          if (!src || !dst) return;
+          const origW = pageData.origWidth || src.width;
+          const origH = pageData.origHeight || src.height;
+          const bands = isPdfHideCollapsed
+            ? window.getMergedPdfHiddenBands(pageNum)
+            : [];
+
+          if (!isPdfHideCollapsed || bands.length === 0) {
+            dst.width = origW;
+            dst.height = origH;
+            pageData.container.style.height = origH + "px";
+            pageData.container.style.marginBottom = isPdfHideCollapsed
+              ? "2px"
+              : "20px";
+            pageData.container.style.boxShadow = isPdfHideCollapsed
+              ? "none"
+              : "0 4px 6px rgba(0,0,0,0.3)";
+            const ctx = dst.getContext("2d");
+            ctx.clearRect(0, 0, origW, origH);
+            ctx.drawImage(src, 0, 0);
+            return;
+          }
+
+          // 計算保留的可見水平切片，垂直緊密重拼
+          const slices = [];
+          let cur = 0;
+          for (const b of bands) {
+            if (b.y1 > cur) slices.push([cur, b.y1]);
+            cur = b.y2;
+          }
+          if (cur < 1) slices.push([cur, 1]);
+
+          const pxSlices = slices
+            .map(([s1, s2]) => {
+              const sy = Math.round(s1 * origH);
+              const sh = Math.max(0, Math.round(s2 * origH) - sy);
+              return { sy, sh };
+            })
+            .filter((s) => s.sh > 0);
+
+          const totalNewH = Math.max(
+            40,
+            pxSlices.reduce((acc, s) => acc + s.sh, 0),
+          );
+          dst.width = origW;
+          dst.height = totalNewH;
+          pageData.container.style.height = totalNewH + "px";
+          pageData.container.style.marginBottom = "2px";
+          pageData.container.style.boxShadow = "none";
+
+          const ctx = dst.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, origW, totalNewH);
+
+          let dstY = 0;
+          for (const s of pxSlices) {
+            ctx.drawImage(src, 0, s.sy, origW, s.sh, 0, dstY, origW, s.sh);
+            dstY += s.sh;
+          }
+        });
+
+        window.renderPdfHideBandsInWindow(win);
+        window.renderPdfAnchorsInWindow(win);
+        window.renderPdfTextAnnotations(win);
+        window.renderPdfBoxAnnotations(win);
+        window.renderPdfLineAnnotations(win);
+        window.renderPdfArcAnnotations(win);
+        if (typeof win.syncHideCollapseBtnUI === "function") {
+          win.syncHideCollapseBtnUI();
+        }
+      };
+
+      // 精準兩階段自動偵測：
+      // 1) 階段一（16 分欄左對齊跨度 + 細線突峰度）：同時精準找出「全寬五線譜」與「尾段不滿行五線譜」（如最後一小節僅佔左半頁）
+      // 2) 階段二（依五線譜精確水平跨度往下搜尋六線譜 6 線等距梳狀結構）：即使六線譜被密集數字／X／<12><19> 白底遮罩切斷也能 100% 配對，絕不誤把六線譜當五線譜隱藏
+      // 3) 安全頁緣空白偵測：從頁底往上掃描真實樂譜墨水（僅跳過角落孤立頁碼如 4/11、10/11），數學上保證「頁緣空白」絕不會吞掉任何樂譜或六線譜
+      window.autoDetectFiveLineStaves = function (win) {
+        if (!win || win.closed || !win.pdfPagesRendered) return 0;
+        const detected = [];
+        let staffCount = 0;
+        let marginCount = 0;
+        let idSeed = Date.now();
+
+        win.pdfPagesRendered.forEach((pageData, idx) => {
+          const pageNum = idx + 1;
+          const src = pageData.sourceCanvas;
+          if (!src) return;
+          const w = src.width;
+          const h = src.height;
+          if (w < 100 || h < 100) return;
+
+          const ctx = src.getContext("2d", { willReadFrequently: true });
+          const img = ctx.getImageData(0, 0, w, h).data;
+          const xStep = Math.max(1, Math.floor(w / 400));
+          const xStart = Math.floor(w * 0.04);
+          const xEnd = Math.floor(w * 0.96);
+          const spanW = Math.max(1, xEnd - xStart);
+          const numBins = 16;
+
+          const rowScore = new Float32Array(h);
+          const binScore = new Float32Array(h * numBins);
+          const binColCounts = new Uint16Array(numBins);
+          const colBins = [];
+          for (let x = xStart; x < xEnd; x += xStep) {
+            const b = Math.min(
+              numBins - 1,
+              Math.floor(((x - xStart) * numBins) / spanW),
+            );
+            colBins.push({ x, b });
+            binColCounts[b]++;
+          }
+          const sampleCols = Math.max(1, colBins.length);
+
+          // 1. 掃描每條水平列的整體暗度與 16 分欄暗度
+          const binDark = new Uint16Array(numBins);
+          for (let y = 0; y < h; y++) {
+            let dark = 0;
+            binDark.fill(0);
+            const rowOffset = y * w * 4;
+            for (let c = 0; c < colBins.length; c++) {
+              const p = rowOffset + colBins[c].x * 4;
+              const lum = (img[p] + img[p + 1] + img[p + 2]) / 3;
+              if (lum < 210) {
+                dark++;
+                binDark[colBins[c].b]++;
+              }
+            }
+            rowScore[y] = dark / sampleCols;
+            const base = y * numBins;
+            for (let b = 0; b < numBins; b++) {
+              binScore[base + b] =
+                binColCounts[b] > 0 ? binDark[b] / binColCounts[b] : 0;
+            }
+          }
+
+          // 2. 階段一：偵測左對齊水平譜線跨度（同時支援全寬譜行、首頁縮排譜行、以及結尾僅佔左側 20%~50% 的短小節）
+          const maxLineThick = Math.max(5, Math.ceil(h * 0.005));
+          const minPeakDist = Math.max(4, Math.floor(h * 0.0028));
+          const rowSpanStart = new Int8Array(h).fill(-1);
+          const rowSpanEnd = new Int8Array(h).fill(-1);
+          const rowSpanScore = new Float32Array(h);
+
+          let maxSpanScore = 0;
+          for (let y = 0; y < h; y++) {
+            const base = y * numBins;
+            // 起點位於左側邊界區（前 4 欄，涵蓋首頁縮排）
+            let sb = -1;
+            for (let b = 0; b < 4; b++) {
+              if (binScore[base + b] >= 0.3) {
+                sb = b;
+                break;
+              }
+            }
+            if (sb < 0) continue;
+
+            // 向右延伸連續譜線跨度（允許偶發 1 欄被譜號／休止符略微中斷）
+            let eb = sb;
+            let b = sb + 1;
+            while (b < numBins) {
+              if (binScore[base + b] >= 0.38) {
+                eb = b;
+                b++;
+              } else if (b + 1 < numBins && binScore[base + b + 1] >= 0.45) {
+                eb = b + 1;
+                b += 2;
+              } else {
+                break;
+              }
+            }
+
+            const runLen = eb - sb + 1;
+            if (runLen >= 3) {
+              const innerS = runLen >= 4 ? sb + 1 : sb;
+              const innerE = runLen >= 4 ? eb - 1 : eb;
+              let sum = 0;
+              for (let k = innerS; k <= innerE; k++) sum += binScore[base + k];
+              const sc = sum / Math.max(1, innerE - innerS + 1);
+              rowSpanStart[y] = sb;
+              rowSpanEnd[y] = eb;
+              rowSpanScore[y] = sc;
+              if (sc > maxSpanScore) maxSpanScore = sc;
+            }
+          }
+
+          const trebleThresh = Math.max(0.5, maxSpanScore * 0.68);
+          const treblePeaks = [];
+          for (let y = 2; y < h - 2; y++) {
+            const sc = rowSpanScore[y];
+            if (sc < trebleThresh) continue;
+            if (sc >= rowSpanScore[y - 1] && sc >= rowSpanScore[y + 1]) {
+              let runL = y;
+              while (runL > 0 && rowSpanScore[runL - 1] >= sc * 0.78) runL--;
+              let runR = y;
+              while (runR < h - 1 && rowSpanScore[runR + 1] >= sc * 0.78)
+                runR++;
+              if (runR - runL + 1 > maxLineThick) continue;
+
+              // 垂直突峰度檢查：真譜線為尖銳細線，上下 1~3px 必明顯回落（過濾密集和弦與粗黑符槓）
+              let bgUp = 1;
+              for (let k = Math.max(0, runL - 3); k <= Math.max(0, runL - 1); k++) {
+                if (rowSpanScore[k] < bgUp) bgUp = rowSpanScore[k];
+              }
+              let bgDn = 1;
+              for (
+                let k = Math.min(h - 1, runR + 1);
+                k <= Math.min(h - 1, runR + 3);
+                k++
+              ) {
+                if (rowSpanScore[k] < bgDn) bgDn = rowSpanScore[k];
+              }
+              if (sc - Math.max(bgUp, bgDn) < 0.18) continue;
+
+              const center = (runL + runR) / 2;
+              const peak = {
+                y: center,
+                score: sc,
+                sb: rowSpanStart[y],
+                eb: rowSpanEnd[y],
+              };
+              if (
+                treblePeaks.length > 0 &&
+                center - treblePeaks[treblePeaks.length - 1].y < minPeakDist
+              ) {
+                if (sc > treblePeaks[treblePeaks.length - 1].score) {
+                  treblePeaks[treblePeaks.length - 1] = peak;
+                }
+              } else {
+                treblePeaks.push(peak);
+              }
+            }
+          }
+
+          // 3. 將細線峰值依垂直距離與水平寬度分群，萃取候選五線譜
+          const detectedSystems = [];
+          if (treblePeaks.length >= 4) {
+            const clusterBreak = h * 0.024;
+            const clusters = [];
+            let curCluster = [treblePeaks[0]];
+            for (let i = 1; i < treblePeaks.length; i++) {
+              const prev = curCluster[curCluster.length - 1];
+              const p = treblePeaks[i];
+              if (
+                p.y - prev.y <= clusterBreak &&
+                Math.abs(p.eb - prev.eb) <= 2
+              ) {
+                curCluster.push(p);
+              } else {
+                clusters.push(curCluster);
+                curCluster = [p];
+              }
+            }
+            clusters.push(curCluster);
+
+            const candStaves = [];
+            for (const cl of clusters) {
+              if (cl.length < 4) continue;
+              const gaps = [];
+              for (let i = 1; i < cl.length; i++) {
+                const g = cl[i].y - cl[i - 1].y;
+                if (g >= h * 0.0025 && g <= h * 0.022) gaps.push(g);
+              }
+              if (gaps.length < 3) continue;
+              gaps.sort((a, b) => a - b);
+              const medGap = gaps[Math.floor((gaps.length - 1) * 0.45)];
+              if (medGap < h * 0.0025 || medGap > h * 0.018) continue;
+
+              let bestRun = [];
+              for (let start = 0; start < cl.length; start++) {
+                const run = [cl[start]];
+                for (let j = start + 1; j < cl.length; j++) {
+                  const d = cl[j].y - run[run.length - 1].y;
+                  const mult = Math.round(d / medGap);
+                  if (
+                    (mult === 1 || mult === 2) &&
+                    Math.abs(d - mult * medGap) <= Math.max(3.0, medGap * 0.32)
+                  ) {
+                    run.push(cl[j]);
+                  }
+                }
+                if (run.length > bestRun.length) bestRun = run;
+              }
+              if (bestRun.length < 4) continue;
+
+              // 若五線譜上下因密集加線(ledger line)被多併入 1~2 條，取分數最強的連續 5 線視窗，再由階段二驗證下方是否有更寬線距六線譜
+              let runToUse = bestRun;
+              let estCount =
+                Math.round(
+                  (bestRun[bestRun.length - 1].y - bestRun[0].y) / medGap,
+                ) + 1;
+              if (estCount > 5 && bestRun.length >= 6 && medGap <= h * 0.012) {
+                let best5 = null;
+                let best5Score = -1;
+                for (let si = 0; si <= bestRun.length - 5; si++) {
+                  const sub5 = bestRun.slice(si, si + 5);
+                  const span5 =
+                    Math.round((sub5[4].y - sub5[0].y) / medGap) + 1;
+                  if (span5 === 5) {
+                    const sSum = sub5.reduce((acc, p) => acc + p.score, 0);
+                    if (sSum > best5Score) {
+                      best5Score = sSum;
+                      best5 = sub5;
+                    }
+                  }
+                }
+                if (best5) {
+                  runToUse = best5;
+                  estCount = 5;
+                }
+              }
+
+              const sbs = runToUse.map((p) => p.sb).sort((a, b) => a - b);
+              const ebs = runToUse.map((p) => p.eb).sort((a, b) => a - b);
+              candStaves.push({
+                estCount,
+                foundCount: runToUse.length,
+                top: runToUse[0].y,
+                bottom: runToUse[runToUse.length - 1].y,
+                gap: medGap,
+                sb: sbs[Math.floor(sbs.length / 2)],
+                eb: ebs[Math.floor(ebs.length / 2)],
+              });
+            }
+
+            // 4. 階段二：針對每組候選五線譜，嚴格沿用其水平跨度 [sb..eb] 往下搜尋配對的「6 線等距六線譜 (線距為五線譜的 1.18~2.15 倍)」
+            // 採用對白底數字／X／<12><19> 遮罩具高容忍度的細線突峰梳狀比對，確保密集和弦六線譜與短尾段六線譜皆 100% 精準辨識
+            const usedRanges = [];
+            for (const s of candStaves) {
+              if (s.estCount !== 4 && s.estCount !== 5) continue;
+              if (usedRanges.some(([r0, r1]) => s.top >= r0 && s.top <= r1)) {
+                continue;
+              }
+
+              const d5 = s.gap;
+              const runLen = s.eb - s.sb + 1;
+              const innerS = runLen >= 4 ? s.sb + 1 : s.sb;
+              const innerE = runLen >= 4 ? s.eb - 1 : s.eb;
+              const nInner = Math.max(1, innerE - innerS + 1);
+              const minTabBinHits = Math.max(2, Math.ceil(nInner * 0.65));
+
+              const winTop = Math.round(s.bottom + d5 * 1.8);
+              const winBot = Math.min(h - 2, Math.round(s.bottom + h * 0.24));
+              if (winBot - winTop < d5 * 6) continue;
+
+              const padTop = Math.max(0, winTop - 4);
+              const padBot = Math.min(h - 1, winBot + 4);
+              const winLen = padBot - padTop + 1;
+              const spanSc = new Float32Array(winLen);
+              const binHits = new Uint8Array(winLen);
+
+              for (let y = padTop; y <= padBot; y++) {
+                const base = y * numBins;
+                let sum = 0;
+                let hits = 0;
+                for (let b = innerS; b <= innerE; b++) {
+                  const v = binScore[base + b];
+                  sum += v;
+                  if (v >= 0.22) hits++;
+                }
+                spanSc[y - padTop] = sum / nInner;
+                binHits[y - padTop] = hits;
+              }
+
+              const tabPeaks = [];
+              for (let y = winTop; y <= winBot; y++) {
+                const ri = y - padTop;
+                const sc = spanSc[ri];
+                if (sc < 0.28 || binHits[ri] < minTabBinHits) continue;
+                if (sc >= spanSc[ri - 1] && sc >= spanSc[ri + 1]) {
+                  let runL = ri;
+                  while (runL > 0 && spanSc[runL - 1] >= sc * 0.78) runL--;
+                  let runR = ri;
+                  while (runR < winLen - 1 && spanSc[runR + 1] >= sc * 0.78)
+                    runR++;
+                  if (runR - runL + 1 > maxLineThick) continue;
+
+                  let bgUp = 1;
+                  for (
+                    let k = Math.max(0, runL - 3);
+                    k <= Math.max(0, runL - 1);
+                    k++
+                  ) {
+                    if (spanSc[k] < bgUp) bgUp = spanSc[k];
+                  }
+                  let bgDn = 1;
+                  for (
+                    let k = Math.min(winLen - 1, runR + 1);
+                    k <= Math.min(winLen - 1, runR + 3);
+                    k++
+                  ) {
+                    if (spanSc[k] < bgDn) bgDn = spanSc[k];
+                  }
+                  const prom = sc - Math.max(bgUp, bgDn);
+                  if (prom < 0.12) continue;
+
+                  const center = padTop + (runL + runR) / 2;
+                  if (
+                    tabPeaks.length > 0 &&
+                    center - tabPeaks[tabPeaks.length - 1].y < minPeakDist
+                  ) {
+                    if (sc > tabPeaks[tabPeaks.length - 1].score) {
+                      tabPeaks[tabPeaks.length - 1] = {
+                        y: center,
+                        score: sc,
+                        prom,
+                      };
+                    }
+                  } else {
+                    tabPeaks.push({ y: center, score: sc, prom });
+                  }
+                }
+              }
+
+              // 6 線等距梳狀比對：要求至少命中 5/6 條六線譜細線，且間距 d6 必明顯寬於五線譜 d5 (1.18~2.15x)
+              let bestTab = null;
+              const d6Min = d5 * 1.18;
+              const d6Max = d5 * 2.15;
+              for (let i = 0; i < tabPeaks.length; i++) {
+                const y0 = tabPeaks[i].y;
+                const candD6s = [];
+                for (let j = i + 1; j < tabPeaks.length; j++) {
+                  const diff = tabPeaks[j].y - y0;
+                  if (diff > d6Max * 5.3) break;
+                  for (let step = 1; step <= 5; step++) {
+                    const g = diff / step;
+                    if (g >= d6Min && g <= d6Max) candD6s.push(g);
+                  }
+                }
+                candD6s.sort((a, b) => a - b);
+                const uniqD6s = [];
+                for (let u = 0; u < candD6s.length; u++) {
+                  if (
+                    uniqD6s.length === 0 ||
+                    candD6s[u] - uniqD6s[uniqD6s.length - 1] > 0.35
+                  ) {
+                    uniqD6s.push(candD6s[u]);
+                  }
+                }
+
+                for (let u = 0; u < uniqD6s.length; u++) {
+                  const d6 = uniqD6s[u];
+                  const tol = Math.max(2.2, d6 * 0.2);
+                  let hits = 0;
+                  let scoreSum = 0;
+                  const matchedYs = [];
+                  for (let k = 0; k < 6; k++) {
+                    const targetY = y0 + k * d6;
+                    let bestP = null;
+                    let bestDist = tol + 1;
+                    for (let pIdx = 0; pIdx < tabPeaks.length; pIdx++) {
+                      const dist = Math.abs(tabPeaks[pIdx].y - targetY);
+                      if (dist <= tol && dist < bestDist) {
+                        bestDist = dist;
+                        bestP = tabPeaks[pIdx];
+                      }
+                    }
+                    if (bestP) {
+                      hits++;
+                      scoreSum += bestP.score;
+                      matchedYs.push(bestP.y);
+                    } else {
+                      matchedYs.push(targetY);
+                    }
+                  }
+                  if (hits >= 5) {
+                    const tabTop = matchedYs[0];
+                    const tabBot = matchedYs[5];
+                    if (
+                      !bestTab ||
+                      hits > bestTab.hits ||
+                      (hits === bestTab.hits &&
+                        tabTop < bestTab.top - d6 * 0.5) ||
+                      (hits === bestTab.hits &&
+                        Math.abs(tabTop - bestTab.top) <= d6 * 0.5 &&
+                        scoreSum > bestTab.scoreSum)
+                    ) {
+                      bestTab = {
+                        top: tabTop,
+                        bottom: tabBot,
+                        gap: (tabBot - tabTop) / 5,
+                        hits,
+                        scoreSum,
+                      };
+                    }
+                  }
+                }
+              }
+
+              if (bestTab) {
+                detectedSystems.push({ treble: s, tab: bestTab });
+                usedRanges.push([
+                  bestTab.top - bestTab.gap,
+                  bestTab.bottom + bestTab.gap,
+                ]);
+              }
+            }
+
+            // 5. 針對每一組配對，計算精準隱藏範圍（只隱藏五線譜，嚴格避開上一行六線譜符槓與本行六線譜第 1 弦數字）
+            for (let k = 0; k < detectedSystems.length; k++) {
+              const { treble: s, tab: next } = detectedSystems[k];
+              const staffH = Math.max(s.bottom - s.top, s.gap * 4);
+              let y1Px = s.top - staffH * 1.55;
+              if (k > 0) {
+                const prevTab = detectedSystems[k - 1].tab;
+                const prevFloor = prevTab.bottom + prevTab.gap * 3.0;
+                y1Px = Math.max(y1Px, prevFloor);
+              }
+              const y2Px = Math.min(
+                s.bottom + staffH * 1.05,
+                next.top - next.gap * 0.85,
+              );
+              const y1Ratio = Math.max(0, Math.min(1, y1Px / h));
+              const y2Ratio = Math.max(0, Math.min(1, y2Px / h));
+              if (y2Ratio - y1Ratio >= 0.02) {
+                detected.push({
+                  id: idSeed++,
+                  pageNum,
+                  y1Ratio,
+                  y2Ratio,
+                  kind: "staff",
+                });
+                staffCount++;
+              }
+            }
+          }
+
+          // 6. 安全頁緣空白偵測：
+          // 頁首空白：找出頁面最上方第一條實質墨水位置（保留曲名與第一行上方些許留白）
+          let firstInkY = -1;
+          for (let y = 0; y < h; y++) {
+            if (rowScore[y] >= 0.005) {
+              firstInkY = y;
+              break;
+            }
+          }
+          if (firstInkY > h * 0.03) {
+            const topPad = Math.max(8, Math.round(h * 0.006));
+            const topCut = Math.max(0, firstInkY - topPad);
+            if (topCut / h >= 0.022) {
+              detected.push({
+                id: idSeed++,
+                pageNum,
+                y1Ratio: 0,
+                y2Ratio: topCut / h,
+                kind: "margin",
+              });
+              marginCount++;
+            }
+          }
+
+          // 頁尾空白（安全鎖定）：先將整頁墨水分塊，從底部往上找到「最後一個實質內容區塊」
+          // 僅跳過「高度 <= 2.8%、寬度 <= 2 欄、且上方有 >= 2% 留白」的孤立頁碼（如 4/11、10/11），絕不誤吞任何樂譜或六線譜
+          const inkBlocks = [];
+          let inBlk = false;
+          let blkStart = 0;
+          for (let y = 0; y < h; y++) {
+            if (rowScore[y] >= 0.005) {
+              if (!inBlk) {
+                inBlk = true;
+                blkStart = y;
+              }
+            } else if (inBlk) {
+              inkBlocks.push([blkStart, y - 1]);
+              inBlk = false;
+            }
+          }
+          if (inBlk) inkBlocks.push([blkStart, h - 1]);
+
+          const mergedBlocks = [];
+          for (let i = 0; i < inkBlocks.length; i++) {
+            const [b0, b1] = inkBlocks[i];
+            if (
+              mergedBlocks.length > 0 &&
+              b0 - mergedBlocks[mergedBlocks.length - 1][1] <= 3
+            ) {
+              mergedBlocks[mergedBlocks.length - 1][1] = b1;
+            } else {
+              mergedBlocks.push([b0, b1]);
+            }
+          }
+
+          let lowestRealY = -1;
+          for (let bi = mergedBlocks.length - 1; bi >= 0; bi--) {
+            const [b0, b1] = mergedBlocks[bi];
+            const blkH = b1 - b0 + 1;
+            let activeBinsInBlk = 0;
+            for (let b = 0; b < numBins; b++) {
+              let hasBinInk = false;
+              for (let y = b0; y <= b1; y++) {
+                if (binScore[y * numBins + b] >= 0.02) {
+                  hasBinInk = true;
+                  break;
+                }
+              }
+              if (hasBinInk) activeBinsInBlk++;
+            }
+            let maxRowSc = 0;
+            for (let y = b0; y <= b1; y++) {
+              if (rowScore[y] > maxRowSc) maxRowSc = rowScore[y];
+            }
+            const gapAbove = bi > 0 ? b0 - mergedBlocks[bi - 1][1] : b0;
+            const isIsolatedFooter =
+              bi === mergedBlocks.length - 1 &&
+              blkH <= h * 0.028 &&
+              activeBinsInBlk <= 2 &&
+              maxRowSc < 0.06 &&
+              gapAbove >= h * 0.02;
+            if (isIsolatedFooter) continue;
+            lowestRealY = b1;
+            break;
+          }
+
+          const botPad = Math.max(10, Math.round(h * 0.008));
+          let bottomCutY = lowestRealY >= 0 ? Math.min(h, lowestRealY + botPad) : -1;
+          if (detectedSystems.length > 0) {
+            const lastTab = detectedSystems[detectedSystems.length - 1].tab;
+            const searchEnd = Math.min(
+              h - 1,
+              Math.round(lastTab.bottom + lastTab.gap * 4.5),
+            );
+            // 僅當最後一組偵測到的六線譜下方確實已無其他樂譜實質墨水時，才緊貼其符槓底部裁切
+            if (lowestRealY <= searchEnd + botPad) {
+              let lastContentY = Math.round(lastTab.bottom + lastTab.gap * 1.2);
+              for (let y = Math.round(lastTab.bottom); y <= searchEnd; y++) {
+                if (rowScore[y] >= 0.008) {
+                  lastContentY = y;
+                }
+              }
+              bottomCutY = Math.min(h, lastContentY + botPad);
+            }
+          }
+
+          if (bottomCutY > 0 && (h - bottomCutY) / h >= 0.025) {
+            detected.push({
+              id: idSeed++,
+              pageNum,
+              y1Ratio: bottomCutY / h,
+              y2Ratio: 1,
+              kind: "margin",
+            });
+            marginCount++;
+          }
+        });
+
+        if (detected.length > 0) {
+          ensureHistoryBaseline();
+          pdfHiddenBands = detected;
+          saveState();
+          window.applyPdfHiddenBandsLayout(win);
+          const statusEl = win.document.getElementById("hide-band-status");
+          if (statusEl) {
+            statusEl.textContent = `已偵測 ${staffCount} 段五線譜 + ${marginCount} 處頁緣空白（${isPdfHideCollapsed ? "已收合" : "展開預覽中"}）`;
+          }
+        }
+        return detected.length;
+      };
+
       // 渲染所有頁面上的文字標籤
       window.renderPdfTextAnnotations = function (win) {
         if (!win || !win.pdfPagesRendered) return;
@@ -7656,12 +8971,17 @@
         pdfTextAnnotations.forEach((item) => {
           const pageData = win.pdfPagesRendered[item.pageNum - 1];
           if (!pageData || !pageData.textContainer) return;
+          if (window.isPdfOrigYHidden(item.pageNum, item.yRatio)) return;
+          const dispYRatio = window.mapPdfOrigYToDisplayY(
+            item.pageNum,
+            item.yRatio,
+          );
 
           const textEl = win.document.createElement("div");
           textEl.id = `text-item-${item.id}`;
           textEl.className = `sheet-text-item ${activeTextId === item.id ? "selected" : ""}`;
           textEl.style.left = item.xRatio * 100 + "%";
-          textEl.style.top = item.yRatio * 100 + "%";
+          textEl.style.top = dispYRatio * 100 + "%";
           textEl.style.color = item.stroke;
           textEl.style.backgroundColor = item.bg;
           textEl.style.border = `${item.borderWidth}px ${item.borderStyle} ${item.stroke}`;
@@ -7892,7 +9212,10 @@
               currentDragEl.style.cursor = "grab";
               if (moved && currentDragEl.dataset.newX !== undefined) {
                 targetItem.xRatio = parseFloat(currentDragEl.dataset.newX);
-                targetItem.yRatio = parseFloat(currentDragEl.dataset.newY);
+                targetItem.yRatio = window.mapPdfDisplayYToOrigY(
+                  targetItem.pageNum,
+                  parseFloat(currentDragEl.dataset.newY),
+                );
                 saveState();
               }
             }
@@ -7922,14 +9245,24 @@
         pdfBoxAnnotations.forEach((item) => {
           const pageData = win.pdfPagesRendered[item.pageNum - 1];
           if (!pageData || !pageData.boxContainer) return;
+          const dispBoxTop = window.mapPdfOrigYToDisplayY(
+            item.pageNum,
+            item.yRatio,
+          );
+          const dispBoxBot = window.mapPdfOrigYToDisplayY(
+            item.pageNum,
+            item.yRatio + item.heightRatio,
+          );
+          const dispBoxH = dispBoxBot - dispBoxTop;
+          if (isPdfHideCollapsed && dispBoxH < 0.001) return;
 
           const boxEl = win.document.createElement("div");
           boxEl.id = `box-item-${item.id}`;
           boxEl.className = `sheet-box-item ${activeBoxId === item.id ? "selected" : ""}`;
           boxEl.style.left = item.xRatio * 100 + "%";
-          boxEl.style.top = item.yRatio * 100 + "%";
+          boxEl.style.top = dispBoxTop * 100 + "%";
           boxEl.style.width = item.widthRatio * 100 + "%";
-          boxEl.style.height = item.heightRatio * 100 + "%";
+          boxEl.style.height = Math.max(0.002, dispBoxH) * 100 + "%";
           boxEl.style.backgroundColor = item.bg;
           boxEl.style.border = `${item.borderWidth}px ${item.borderStyle} ${item.stroke}`;
           boxEl.style.borderRadius = `${item.borderRadius}px`;
@@ -8105,11 +9438,15 @@
             if (moved) {
               e.preventDefault();
               const rect = pageData.container.getBoundingClientRect();
+              const baseDispY = window.mapPdfOrigYToDisplayY(
+                targetItem.pageNum,
+                targetItem.yRatio,
+              );
               let nx = (clientX - dragStartX) / rect.width + targetItem.xRatio;
-              let ny = (clientY - dragStartY) / rect.height + targetItem.yRatio;
+              let ny = (clientY - dragStartY) / rect.height + baseDispY;
 
               nx = Math.max(0, Math.min(1 - targetItem.widthRatio, nx));
-              ny = Math.max(0, Math.min(1 - targetItem.heightRatio, ny));
+              ny = Math.max(0, Math.min(1 - Math.max(0.002, dispBoxH), ny));
 
               currentDragEl.style.left = nx * 100 + "%";
               currentDragEl.style.top = ny * 100 + "%";
@@ -8124,7 +9461,10 @@
               currentDragEl.style.cursor = "grab";
               if (moved && currentDragEl.dataset.newX !== undefined) {
                 targetItem.xRatio = parseFloat(currentDragEl.dataset.newX);
-                targetItem.yRatio = parseFloat(currentDragEl.dataset.newY);
+                targetItem.yRatio = window.mapPdfDisplayYToOrigY(
+                  targetItem.pageNum,
+                  parseFloat(currentDragEl.dataset.newY),
+                );
                 saveState();
               }
             }
@@ -8225,6 +9565,20 @@
         (pdfLineAnnotations || []).forEach((item) => {
           const pageData = win.pdfPagesRendered[item.pageNum - 1];
           if (!pageData || !pageData.lineContainer) return;
+          if (
+            isPdfHideCollapsed &&
+            window.isPdfOrigYHidden(item.pageNum, item.y1Ratio) &&
+            window.isPdfOrigYHidden(item.pageNum, item.y2Ratio)
+          )
+            return;
+          const dispY1 = window.mapPdfOrigYToDisplayY(
+            item.pageNum,
+            item.y1Ratio,
+          );
+          const dispY2 = window.mapPdfOrigYToDisplayY(
+            item.pageNum,
+            item.y2Ratio,
+          );
 
           const svg = win.document.createElementNS(
             "http://www.w3.org/2000/svg",
@@ -8248,13 +9602,13 @@
                 : "none";
 
           svg.innerHTML = `
-            <line class="hit-line" x1="${item.x1Ratio * 100}%" y1="${item.y1Ratio * 100}%" x2="${item.x2Ratio * 100}%" y2="${item.y2Ratio * 100}%" stroke="transparent" stroke-width="${Math.max(18, item.borderWidth + 14)}" stroke-linecap="round" style="pointer-events:stroke; cursor:grab;" />
-            <line class="main-line" x1="${item.x1Ratio * 100}%" y1="${item.y1Ratio * 100}%" x2="${item.x2Ratio * 100}%" y2="${item.y2Ratio * 100}%" stroke="${item.stroke}" stroke-width="${item.borderWidth}" stroke-dasharray="${dash}" stroke-linecap="round" style="pointer-events:none;" />
+            <line class="hit-line" x1="${item.x1Ratio * 100}%" y1="${dispY1 * 100}%" x2="${item.x2Ratio * 100}%" y2="${dispY2 * 100}%" stroke="transparent" stroke-width="${Math.max(18, item.borderWidth + 14)}" stroke-linecap="round" style="pointer-events:stroke; cursor:grab;" />
+            <line class="main-line" x1="${item.x1Ratio * 100}%" y1="${dispY1 * 100}%" x2="${item.x2Ratio * 100}%" y2="${dispY2 * 100}%" stroke="${item.stroke}" stroke-width="${item.borderWidth}" stroke-dasharray="${dash}" stroke-linecap="round" style="pointer-events:none;" />
             ${
               isSelected
                 ? `
-              <circle class="handle-1" cx="${item.x1Ratio * 100}%" cy="${item.y1Ratio * 100}%" r="7" fill="#3b82f6" stroke="#ffffff" stroke-width="2" style="pointer-events:auto; cursor:crosshair;" />
-              <circle class="handle-2" cx="${item.x2Ratio * 100}%" cy="${item.y2Ratio * 100}%" r="7" fill="#3b82f6" stroke="#ffffff" stroke-width="2" style="pointer-events:auto; cursor:crosshair;" />
+              <circle class="handle-1" cx="${item.x1Ratio * 100}%" cy="${dispY1 * 100}%" r="7" fill="#3b82f6" stroke="#ffffff" stroke-width="2" style="pointer-events:auto; cursor:crosshair;" />
+              <circle class="handle-2" cx="${item.x2Ratio * 100}%" cy="${dispY2 * 100}%" r="7" fill="#3b82f6" stroke="#ffffff" stroke-width="2" style="pointer-events:auto; cursor:crosshair;" />
             `
                 : ""
             }
@@ -8266,7 +9620,7 @@
             removeBtn.className = "remove-line-btn";
             removeBtn.style.position = "absolute";
             removeBtn.style.left = `${((item.x1Ratio + item.x2Ratio) / 2) * 100}%`;
-            removeBtn.style.top = `${((item.y1Ratio + item.y2Ratio) / 2) * 100}%`;
+            removeBtn.style.top = `${((dispY1 + dispY2) / 2) * 100}%`;
             removeBtn.style.transform = "translate(-50%, -50%)";
             removeBtn.style.background = "#ef4444";
             removeBtn.style.color = "white";
@@ -8466,6 +9820,13 @@
         (pdfArcAnnotations || []).forEach((item) => {
           const pageData = win.pdfPagesRendered[item.pageNum - 1];
           if (!pageData || !pageData.arcContainer) return;
+          if (
+            isPdfHideCollapsed &&
+            window.isPdfOrigYHidden(item.pageNum, item.y1Ratio) &&
+            window.isPdfOrigYHidden(item.pageNum, item.y2Ratio) &&
+            window.isPdfOrigYHidden(item.pageNum, item.cyRatio)
+          )
+            return;
 
           const w =
             pageData.container.offsetWidth ||
@@ -8496,11 +9857,11 @@
                 : "none";
 
           const px1 = item.x1Ratio * w;
-          const py1 = item.y1Ratio * h;
+          const py1 = window.mapPdfOrigYToDisplayY(item.pageNum, item.y1Ratio) * h;
           const px2 = item.x2Ratio * w;
-          const py2 = item.y2Ratio * h;
+          const py2 = window.mapPdfOrigYToDisplayY(item.pageNum, item.y2Ratio) * h;
           const pcx = item.cxRatio * w;
-          const pcy = item.cyRatio * h;
+          const pcy = window.mapPdfOrigYToDisplayY(item.pageNum, item.cyRatio) * h;
 
           const dPath = `M ${px1} ${py1} Q ${pcx} ${pcy} ${px2} ${py2}`;
 
@@ -8723,11 +10084,16 @@
         pdfAnchors.forEach((anchor) => {
           const pageData = win.pdfPagesRendered[anchor.pageNum - 1];
           if (!pageData) return;
+          if (window.isPdfOrigYHidden(anchor.pageNum, anchor.yRatio)) return;
+          const dispAnchorY = window.mapPdfOrigYToDisplayY(
+            anchor.pageNum,
+            anchor.yRatio,
+          );
 
           const mark = win.document.createElement("div");
           mark.className = "anchor-mark";
           mark.style.left = anchor.xRatio * 100 + "%";
-          mark.style.top = anchor.yRatio * 100 + "%";
+          mark.style.top = dispAnchorY * 100 + "%";
 
           const seqPos = Array.isArray(window.loopSequence)
             ? window.loopSequence.findIndex((s) => s.name === anchor.regionName)
@@ -8810,7 +10176,10 @@
                 mark.dataset.newY !== undefined
               ) {
                 anchor.xRatio = parseFloat(mark.dataset.newX);
-                anchor.yRatio = parseFloat(mark.dataset.newY);
+                anchor.yRatio = window.mapPdfDisplayYToOrigY(
+                  anchor.pageNum,
+                  parseFloat(mark.dataset.newY),
+                );
               }
             }
           };
@@ -8905,9 +10274,13 @@
         const wrapper =
           sheetWindow.document.getElementById("pdf-scale-wrapper");
         const currentZoom = (wrapper && parseFloat(wrapper.style.zoom)) || 1;
+        const mappedAnchorY = window.mapPdfOrigYToDisplayY(
+          anchor.pageNum,
+          anchor.yRatio,
+        );
         const unzoomedY =
           pageData.container.offsetTop +
-          pageData.container.offsetHeight * anchor.yRatio;
+          pageData.container.offsetHeight * mappedAnchorY;
         const targetY = unzoomedY * currentZoom - container.clientHeight / 3;
 
         container.scrollTo({

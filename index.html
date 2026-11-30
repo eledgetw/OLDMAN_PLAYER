@@ -29,7 +29,8 @@
         border: 2px solid #3b82f6;
         background-color: rgba(59, 130, 246, 0.5);
       }
-      body.multi-select-lock-delete .region-del-btn {
+      body.multi-select-lock-delete .region-del-btn,
+      body.region-delete-locked .region-del-btn {
         opacity: 0.15;
         pointer-events: none;
       }
@@ -367,6 +368,23 @@
         </button>
       </div>
       <div class="ml-auto hdr-group flex-shrink-0">
+        <button
+          type="button"
+          id="lock-regions-btn"
+          aria-pressed="false"
+          class="hdr-icon-btn bg-gray-600 hover:bg-gray-500 text-gray-200 transition-colors"
+          title="已解鎖：可刪除自定義區間按鈕（點擊鎖定防誤刪）"
+        >
+          <svg
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+          >
+            <rect x="5" y="11" width="14" height="10" rx="2" ry="2" />
+            <path d="M8 11V7a4 4 0 017.5-1.9" stroke-linecap="round" />
+          </svg>
+        </button>
         <button
           type="button"
           id="fold-footer-btn"
@@ -1311,6 +1329,56 @@
         });
       }
 
+      window.isRegionDeleteLocked = false;
+      const lockRegionsBtn = document.getElementById("lock-regions-btn");
+      const LOCK_ICON_CLOSED =
+        '<svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" ry="2"/><path d="M8 11V7a4 4 0 018 0v4" stroke-linecap="round"/></svg>';
+      const LOCK_ICON_OPEN =
+        '<svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" ry="2"/><path d="M8 11V7a4 4 0 017.5-1.9" stroke-linecap="round"/></svg>';
+
+      function updateRegionDeleteLockUI() {
+        const locked = Boolean(window.isRegionDeleteLocked);
+        if (document.body) {
+          document.body.classList.toggle("region-delete-locked", locked);
+        }
+        if (!lockRegionsBtn) return;
+        let langDict = null;
+        try {
+          if (typeof i18nData !== "undefined" && typeof currentLang !== "undefined") {
+            langDict = i18nData[currentLang];
+          }
+        } catch (e) {
+          langDict = null;
+        }
+        lockRegionsBtn.setAttribute("aria-pressed", String(locked));
+        lockRegionsBtn.innerHTML = locked ? LOCK_ICON_CLOSED : LOCK_ICON_OPEN;
+        if (locked) {
+          lockRegionsBtn.className =
+            "hdr-icon-btn bg-amber-500 hover:bg-amber-400 text-gray-900 ring-2 ring-amber-200 shadow-md transition-colors";
+          lockRegionsBtn.title =
+            (langDict && langDict.lockRegionsLockedTitle) ||
+            "已鎖定：所有自定義區間按鈕無法刪除（點擊解鎖）";
+        } else {
+          lockRegionsBtn.className =
+            "hdr-icon-btn bg-gray-600 hover:bg-gray-500 text-gray-200 transition-colors";
+          lockRegionsBtn.title =
+            (langDict && langDict.lockRegionsUnlockedTitle) ||
+            "已解鎖：可刪除自定義區間按鈕（點擊鎖定防誤刪）";
+        }
+      }
+
+      window.setRegionDeleteLock = function (locked) {
+        window.isRegionDeleteLocked = Boolean(locked);
+        updateRegionDeleteLockUI();
+      };
+
+      if (lockRegionsBtn) {
+        updateRegionDeleteLockUI();
+        lockRegionsBtn.addEventListener("click", () => {
+          window.setRegionDeleteLock(!window.isRegionDeleteLocked);
+        });
+      }
+
       window.isPlayerRegionsFolded = false;
       const foldFooterBtn = document.getElementById("fold-footer-btn");
       const playerRegionsSidebarEl = document.getElementById(
@@ -1566,6 +1634,9 @@
               pdfLineAnnotations = data.pdfLineAnnotations || [];
               pdfArcAnnotations = data.pdfArcAnnotations || [];
               pdfHiddenBands = data.pdfHiddenBands || [];
+              if (typeof window.setRegionDeleteLock === "function") {
+                window.setRegionDeleteLock(true);
+              }
               renderRegions();
               if (typeof window.updateSheetWindowUI === "function")
                 window.updateSheetWindowUI();
@@ -3260,6 +3331,7 @@
       };
 
       window.deleteCustomRegion = function (index) {
+        if (window.isRegionDeleteLocked) return;
         if (
           typeof index !== "number" ||
           index < 0 ||
@@ -3435,11 +3507,12 @@
           if (delBtn) {
             delBtn.addEventListener("click", (e) => {
               if (
+                window.isRegionDeleteLocked ||
                 e.shiftKey ||
                 window.isMultiSelectRegionMode ||
                 shiftTapState.isDown
               ) {
-                return; // 多選模式或按住 Shift 時停用 × 刪除，讓點擊直接選取該區間
+                return; // 鎖定防誤刪、多選模式或按住 Shift 時停用 × 刪除，讓點擊直接選取該區間
               }
               e.stopPropagation();
               window.deleteCustomRegion(index);
@@ -4197,6 +4270,9 @@
               pdfArcAnnotations = data.pdfArcAnnotations || [];
               pdfHiddenBands = data.pdfHiddenBands || [];
 
+              if (typeof window.setRegionDeleteLock === "function") {
+                window.setRegionDeleteLock(true);
+              }
               renderRegions();
               if (typeof window.updateSheetWindowUI === "function")
                 window.updateSheetWindowUI();
@@ -4324,6 +4400,8 @@
           multiSelectActive: "多選中",
           playerFold: "收合",
           playerFoldTitle: "收合 / 展開右側自定義區間列表",
+          lockRegionsLockedTitle: "已鎖定：所有自定義區間按鈕無法刪除（點擊解鎖）",
+          lockRegionsUnlockedTitle: "已解鎖：可刪除自定義區間按鈕（點擊鎖定防誤刪）",
           sheetCenter: "置中",
           sheetFold: "收合",
           sheetMulti: "多選",
@@ -4359,6 +4437,8 @@
           multiSelectActive: "Multi ✓",
           playerFold: "Fold",
           playerFoldTitle: "Fold / expand custom regions sidebar",
+          lockRegionsLockedTitle: "Locked: custom regions cannot be deleted (click to unlock)",
+          lockRegionsUnlockedTitle: "Unlocked: custom regions can be deleted (click to lock)",
           sheetCenter: "Center",
           sheetFold: "Fold",
           sheetMulti: "Multi",
@@ -4391,8 +4471,9 @@
           currentModeText.textContent = i18nData[lang].modeB;
         }
 
-        // 同步更新「多選」「收合」按鈕與樂譜視窗按鈕語言（置中 / 收合 / 多選）
+        // 同步更新「多選」「鎖定」「收合」按鈕與樂譜視窗按鈕語言（置中 / 收合 / 多選）
         updateMultiSelectBtnUI();
+        updateRegionDeleteLockUI();
         updateFoldFooterBtnUI();
         if (
           typeof sheetWindow !== "undefined" &&

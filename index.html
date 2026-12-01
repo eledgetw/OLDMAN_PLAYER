@@ -482,7 +482,7 @@
         class="flex-1 min-w-0 h-full flex flex-col overflow-hidden pb-2"
       >
     <main
-      class="flex-1 min-h-0 flex justify-center items-center bg-black relative p-4"
+      class="flex-1 min-h-0 flex justify-center items-center bg-black relative p-4 overflow-hidden"
     >
       <video
         id="video-player"
@@ -492,8 +492,14 @@
 
       <div
         id="crop-box"
-        class="fixed border-2 border-blue-500 bg-blue-500/30 pointer-events-none hidden z-50"
+        class="fixed border-2 border-blue-400 bg-blue-500/30 pointer-events-none hidden z-50 rounded-sm shadow-[0_0_0_1px_rgba(255,255,255,0.4)]"
       ></div>
+      <div
+        id="crop-mode-hint"
+        class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-50 hidden px-3 py-1 rounded-full bg-blue-600/90 text-white text-xs font-bold shadow-lg backdrop-blur-sm border border-blue-300/70 whitespace-nowrap"
+      >
+        請用手指或滑鼠拖曳框選要放大的區域
+      </div>
 
       <div
         class="absolute left-3 top-1/2 -translate-y-1/2 flex flex-col gap-3 z-40"
@@ -1034,96 +1040,227 @@
         });
       }
 
-      // 框選放大狀態
+      // 框選放大狀態（完整支援滑鼠與平板觸控拖曳）
       let isCropMode = false;
       let isCropping = false;
       let isZoomed = false;
-      let justCropped = false; // 新增：防止放開滑鼠的瞬間觸發點擊導致立刻復原
+      let justCropped = false; // 防止放開滑鼠／手指的瞬間觸發點擊導致立刻復原
       let cropStartX = 0;
       let cropStartY = 0;
+      let cropCurrentX = 0;
+      let cropCurrentY = 0;
+      let lastCropTouchTime = 0;
+      let justCroppedTimer = null;
+      const cropModeHint = document.getElementById("crop-mode-hint");
+      const videoStage = video.parentElement;
+
+      function getCropClientPoint(e) {
+        if (e.touches && e.touches.length > 0) {
+          return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+        if (e.changedTouches && e.changedTouches.length > 0) {
+          return {
+            x: e.changedTouches[0].clientX,
+            y: e.changedTouches[0].clientY,
+          };
+        }
+        if (typeof e.clientX === "number" && typeof e.clientY === "number") {
+          return { x: e.clientX, y: e.clientY };
+        }
+        return { x: cropCurrentX, y: cropCurrentY };
+      }
+
+      function enterCropMode() {
+        isCropMode = true;
+        if (cropModeBtn) {
+          cropModeBtn.classList.remove("bg-gray-800/80");
+          cropModeBtn.classList.add("bg-blue-600", "ring-2", "ring-blue-300");
+          const svg = cropModeBtn.querySelector("svg");
+          if (svg) {
+            svg.classList.remove("text-blue-400");
+            svg.classList.add("text-white");
+          }
+        }
+        if (cropModeHint) {
+          cropModeHint.textContent =
+            typeof currentLang !== "undefined" && currentLang === "en"
+              ? "Drag on video to select zoom area"
+              : "請用手指或滑鼠拖曳框選要放大的區域";
+          cropModeHint.classList.remove("hidden");
+        }
+        video.style.cursor = "crosshair";
+        video.style.touchAction = "none";
+        if (videoStage) {
+          videoStage.style.cursor = "crosshair";
+          videoStage.style.touchAction = "none";
+          videoStage.style.userSelect = "none";
+          videoStage.style.webkitUserSelect = "none";
+        }
+        // 如果原本是放大狀態，則先復原
+        if (isZoomed) {
+          video.style.transform = "";
+          video.style.transformOrigin = "";
+          isZoomed = false;
+        }
+      }
+
+      function exitCropMode() {
+        isCropMode = false;
+        isCropping = false;
+        if (cropModeBtn) {
+          cropModeBtn.classList.remove(
+            "bg-blue-600",
+            "ring-2",
+            "ring-blue-300",
+          );
+          cropModeBtn.classList.add("bg-gray-800/80");
+          const svg = cropModeBtn.querySelector("svg");
+          if (svg) {
+            svg.classList.remove("text-white");
+            svg.classList.add("text-blue-400");
+          }
+        }
+        if (cropModeHint) {
+          cropModeHint.classList.add("hidden");
+        }
+        video.style.cursor = "pointer";
+        video.style.touchAction = "";
+        if (videoStage) {
+          videoStage.style.cursor = "";
+          videoStage.style.touchAction = "";
+          videoStage.style.userSelect = "";
+          videoStage.style.webkitUserSelect = "";
+        }
+        cropBox.classList.add("hidden");
+      }
+
+      function markJustCropped() {
+        justCropped = true;
+        if (justCroppedTimer) clearTimeout(justCroppedTimer);
+        justCroppedTimer = setTimeout(() => {
+          justCropped = false;
+          justCroppedTimer = null;
+        }, 400); // 400ms 防禦平板延遲 synthetic click 誤觸復原
+      }
 
       if (cropModeBtn) {
         cropModeBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          isCropMode = !isCropMode;
           if (isCropMode) {
-            cropModeBtn.classList.replace("bg-gray-800/80", "bg-blue-600");
-            video.style.cursor = "crosshair";
-            if (video.parentElement)
-              video.parentElement.style.cursor = "crosshair";
-            // 如果原本是放大狀態，則先復原
-            if (isZoomed) {
-              video.style.transform = "";
-              video.style.transformOrigin = "";
-              isZoomed = false;
-            }
+            exitCropMode();
           } else {
-            cropModeBtn.classList.replace("bg-blue-600", "bg-gray-800/80");
-            video.style.cursor = "pointer";
-            if (video.parentElement) video.parentElement.style.cursor = "";
-            cropBox.classList.add("hidden");
-            isCropping = false;
+            enterCropMode();
           }
         });
       }
 
-      video.parentElement.addEventListener("mousedown", (e) => {
+      function startCropGesture(e) {
         if (!isCropMode) return;
-        e.preventDefault(); // 新增：阻止瀏覽器預設的影片拖曳行為，防止吃掉滑鼠事件
+        const isTouch = e.type.startsWith("touch");
+        if (isTouch) {
+          lastCropTouchTime = Date.now();
+          if (!e.touches || e.touches.length !== 1) return;
+        } else {
+          if (Date.now() - lastCropTouchTime < 500) return;
+          if (e.button !== 0) return;
+        }
+        // 點到左側浮動按鈕（例如再點一次框選放大按鈕取消模式）時不啟動框選
+        if (
+          e.target &&
+          e.target.closest &&
+          (e.target.closest("button") ||
+            e.target.closest("#sheet-music-modal"))
+        ) {
+          return;
+        }
+        if (e.cancelable) e.preventDefault(); // 阻止平板捲動與瀏覽器預設拖曳行為
+        const pt = getCropClientPoint(e);
         isCropping = true;
-        cropStartX = e.clientX;
-        cropStartY = e.clientY;
+        cropStartX = pt.x;
+        cropStartY = pt.y;
+        cropCurrentX = pt.x;
+        cropCurrentY = pt.y;
         cropBox.style.left = `${cropStartX}px`;
         cropBox.style.top = `${cropStartY}px`;
         cropBox.style.width = "0px";
         cropBox.style.height = "0px";
         cropBox.classList.remove("hidden");
-      });
+      }
 
-      window.addEventListener("mousemove", (e) => {
+      function clampPointToVideoStage(pt) {
+        if (!videoStage) return pt;
+        const r = videoStage.getBoundingClientRect();
+        return {
+          x: Math.max(r.left, Math.min(r.right, pt.x)),
+          y: Math.max(r.top, Math.min(r.bottom, pt.y)),
+        };
+      }
+
+      function moveCropGesture(e) {
         if (!isCropping) return;
-        const left = Math.min(cropStartX, e.clientX);
-        const top = Math.min(cropStartY, e.clientY);
-        const width = Math.abs(e.clientX - cropStartX);
-        const height = Math.abs(e.clientY - cropStartY);
+        const isTouch = e.type.startsWith("touch");
+        if (isTouch) {
+          if (!e.touches || e.touches.length !== 1) return;
+          if (e.cancelable) e.preventDefault();
+        }
+        const pt = clampPointToVideoStage(getCropClientPoint(e));
+        cropCurrentX = pt.x;
+        cropCurrentY = pt.y;
+        const left = Math.min(cropStartX, cropCurrentX);
+        const top = Math.min(cropStartY, cropCurrentY);
+        const width = Math.abs(cropCurrentX - cropStartX);
+        const height = Math.abs(cropCurrentY - cropStartY);
 
         cropBox.style.left = `${left}px`;
         cropBox.style.top = `${top}px`;
         cropBox.style.width = `${width}px`;
         cropBox.style.height = `${height}px`;
-      });
+      }
 
-      window.addEventListener("mouseup", (e) => {
+      function endCropGesture(e) {
         if (!isCropping) return;
-        isCropping = false;
-        cropBox.classList.add("hidden");
+        if (e && e.type && e.type.startsWith("touch") && e.cancelable) {
+          e.preventDefault();
+        }
+        const pt = clampPointToVideoStage(
+          e ? getCropClientPoint(e) : { x: cropCurrentX, y: cropCurrentY },
+        );
+        const endX = pt.x;
+        const endY = pt.y;
 
-        const width = Math.abs(e.clientX - cropStartX);
-        const height = Math.abs(e.clientY - cropStartY);
+        const width = Math.abs(endX - cropStartX);
+        const height = Math.abs(endY - cropStartY);
 
         // 框選範圍太小則忽略，避免誤觸
         if (width < 20 || height < 20) {
-          isCropMode = false;
-          cropModeBtn.classList.replace("bg-blue-600", "bg-gray-800/80");
-          video.style.cursor = "pointer";
+          exitCropMode();
+          markJustCropped();
           return;
         }
 
-        const left = Math.min(cropStartX, e.clientX);
-        const top = Math.min(cropStartY, e.clientY);
+        const left = Math.min(cropStartX, endX);
+        const top = Math.min(cropStartY, endY);
 
         const rect = video.getBoundingClientRect();
-        const containerRect = video.parentElement.getBoundingClientRect();
+        const containerRect = videoStage
+          ? videoStage.getBoundingClientRect()
+          : rect;
+        if (rect.width <= 0 || rect.height <= 0) {
+          exitCropMode();
+          markJustCropped();
+          return;
+        }
 
         // 計算中心點相對於影片元素的百分比
         const originX = ((left - rect.left + width / 2) / rect.width) * 100;
         const originY = ((top - rect.top + height / 2) / rect.height) * 100;
 
-        // 忽略原影片大小，以容器尺寸為基準計算最大縮放比例
-        const scale = Math.min(
+        // 忽略原影片大小，以容器尺寸為基準計算縮放比例（並設定合理上限）
+        const rawScale = Math.min(
           containerRect.width / width,
           containerRect.height / height,
         );
+        const scale = Math.max(1, Math.min(12, rawScale));
 
         // 計算平移量，使框選中心點對齊畫面正中央
         const cropCenterX = left + width / 2;
@@ -1138,15 +1275,38 @@
         video.style.transition = "transform 0.3s ease";
 
         isZoomed = true;
-        isCropMode = false; // 結束框選模式
-        justCropped = true; // 標記剛剛完成框選
-        setTimeout(() => {
-          justCropped = false;
-        }, 200); // 200ms 後解除，防禦 click 事件誤判
+        exitCropMode();
+        markJustCropped();
+      }
 
-        cropModeBtn.classList.replace("bg-blue-600", "bg-gray-800/80");
-        video.style.cursor = "pointer";
-      });
+      function cancelCropGesture() {
+        if (!isCropping) return;
+        isCropping = false;
+        cropBox.classList.add("hidden");
+      }
+
+      if (videoStage) {
+        videoStage.addEventListener("mousedown", startCropGesture);
+        videoStage.addEventListener("touchstart", startCropGesture, {
+          passive: false,
+        });
+        // 放大狀態下點擊影片周圍黑邊也能輕鬆復原（平板更好點）
+        videoStage.addEventListener("click", (e) => {
+          if (isCropMode || justCropped || !isZoomed) return;
+          if (e.target === video) return; // video 自身 click 會處理
+          if (e.target && e.target.closest && e.target.closest("button")) return;
+          video.style.transform = "";
+          video.style.transformOrigin = "";
+          isZoomed = false;
+        });
+      }
+
+      window.addEventListener("mousemove", moveCropGesture);
+      window.addEventListener("touchmove", moveCropGesture, { passive: false });
+      window.addEventListener("mouseup", endCropGesture);
+      window.addEventListener("touchend", endCropGesture, { passive: false });
+      window.addEventListener("touchcancel", cancelCropGesture);
+      window.addEventListener("blur", cancelCropGesture);
 
       // 影片點擊播放/暫停事件
       video.addEventListener("click", () => {

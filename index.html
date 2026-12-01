@@ -228,6 +228,64 @@
           font-size: 10px;
         }
       }
+      #split-resizer {
+        position: relative;
+        overflow: visible;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #split-resizer.is-dragging {
+        background-color: #60a5fa;
+      }
+      #split-resizer-handle {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 44px;
+        height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: col-resize;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        z-index: 50;
+      }
+      #split-resizer-pill {
+        width: 24px;
+        height: 52px;
+        border-radius: 9999px;
+        background: rgba(31, 41, 55, 0.96);
+        border: 2px solid #60a5fa;
+        box-shadow:
+          0 4px 14px rgba(0, 0, 0, 0.55),
+          0 0 0 2px rgba(59, 130, 246, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #e5e7eb;
+        transition:
+          transform 0.15s ease,
+          background-color 0.15s ease,
+          border-color 0.15s ease,
+          box-shadow 0.15s ease,
+          color 0.15s ease;
+        pointer-events: none;
+      }
+      #split-resizer:hover #split-resizer-pill,
+      #split-resizer.is-dragging #split-resizer-pill {
+        background: #2563eb;
+        border-color: #bfdbfe;
+        color: #ffffff;
+        transform: scale(1.08);
+        box-shadow:
+          0 6px 18px rgba(37, 99, 235, 0.55),
+          0 0 0 4px rgba(96, 165, 250, 0.35);
+      }
     </style>
   </head>
   <body
@@ -854,9 +912,38 @@
     </div>
     <div
       id="split-resizer"
-      class="hidden w-1.5 bg-gray-700 hover:bg-blue-400 cursor-col-resize flex-shrink-0 z-30 transition-colors"
+      class="hidden w-1.5 bg-gray-700 hover:bg-blue-400 cursor-col-resize flex-shrink-0 z-40 transition-colors"
       title="左右拖曳調整分割寬度（雙擊重設 50/50）"
-    ></div>
+    >
+      <div
+        id="split-resizer-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="左右拖曳調整分割畫面寬度"
+        title="左右拖曳調整分割寬度（雙擊重設 50/50）"
+      >
+        <div id="split-resizer-pill">
+          <svg
+            width="18"
+            height="32"
+            viewBox="0 0 18 32"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M5 12L2 16L5 20M13 12L16 16L13 20"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="9" cy="10" r="1.5" fill="currentColor" />
+            <circle cx="9" cy="16" r="1.5" fill="currentColor" />
+            <circle cx="9" cy="22" r="1.5" fill="currentColor" />
+          </svg>
+        </div>
+      </div>
+    </div>
     <div
       id="sheet-split-pane"
       class="hidden h-full flex-col overflow-hidden bg-gray-900 border-l border-gray-700 flex-shrink-0"
@@ -2873,6 +2960,10 @@
         );
         renderRegions();
         renderTimeline();
+        if (typeof window.updateStdPlaybackBar === "function") {
+          const maxTime = Math.max(duration, ...clips.map((c) => c.end));
+          window.updateStdPlaybackBar(savedPlayTime, maxTime);
+        }
         if (typeof window.updateSheetWindowUI === "function") {
           window.updateSheetWindowUI();
         }
@@ -4615,13 +4706,35 @@
       const sheetSplitPaneEl = document.getElementById("sheet-split-pane");
       const sheetSplitIframeEl = document.getElementById("sheet-split-iframe");
 
-      // 左右分割寬度拖曳調整（支援滑鼠、觸控與雙擊重設 50/50）
+      // 左右分割寬度拖曳調整（支援滑鼠、平板觸控拉動點與雙擊重設 50/50）
       window.__isSplitDragging = false;
       if (splitResizerEl && sheetSplitPaneEl && sheetSplitIframeEl) {
         let isSplitDragging = false;
+        let splitDragIsTouch = false;
+        let splitDragStartX = 0;
+        let splitDragMoved = false;
+        let lastSplitHandleTapTime = 0;
+
+        const resetSplitWidthToHalf = () => {
+          sheetSplitPaneEl.style.width = "50%";
+          if (
+            sheetWindow &&
+            !sheetWindow.closed &&
+            typeof sheetWindow.autoFitSheetWidthIfEnabled === "function"
+          ) {
+            setTimeout(() => sheetWindow.autoFitSheetWidthIfEnabled(), 30);
+          }
+        };
+
         const startSplitDrag = (e) => {
+          if (e.type === "mousedown" && e.button !== 0) return;
           isSplitDragging = true;
+          splitDragIsTouch = Boolean(e.touches);
+          splitDragStartX =
+            e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+          splitDragMoved = false;
           window.__isSplitDragging = true;
+          splitResizerEl.classList.add("is-dragging");
           sheetSplitIframeEl.style.pointerEvents = "none";
           document.body.style.cursor = "col-resize";
           document.body.style.userSelect = "none";
@@ -4629,20 +4742,38 @@
         };
         const doSplitDrag = (e) => {
           if (!isSplitDragging) return;
-          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientX =
+            e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+          if (typeof clientX !== "number") return;
+          if (Math.abs(clientX - splitDragStartX) > 4) {
+            splitDragMoved = true;
+          }
           const totalW = window.innerWidth;
           if (!totalW) return;
           const rightPct = ((totalW - clientX) / totalW) * 100;
           const clampedPct = Math.max(25, Math.min(75, rightPct));
           sheetSplitPaneEl.style.width = `${clampedPct.toFixed(2)}%`;
+          if (e.cancelable) e.preventDefault();
         };
         const stopSplitDrag = () => {
           if (!isSplitDragging) return;
+          const wasTouchTap = splitDragIsTouch && !splitDragMoved;
           isSplitDragging = false;
+          splitDragIsTouch = false;
           window.__isSplitDragging = false;
+          splitResizerEl.classList.remove("is-dragging");
           sheetSplitIframeEl.style.pointerEvents = "auto";
           document.body.style.cursor = "";
           document.body.style.userSelect = "";
+          if (wasTouchTap) {
+            const now = Date.now();
+            if (now - lastSplitHandleTapTime < 320) {
+              lastSplitHandleTapTime = 0;
+              resetSplitWidthToHalf();
+              return;
+            }
+            lastSplitHandleTapTime = now;
+          }
           if (
             sheetWindow &&
             !sheetWindow.closed &&
@@ -4657,19 +4788,12 @@
           passive: false,
         });
         document.addEventListener("mousemove", doSplitDrag);
-        document.addEventListener("touchmove", doSplitDrag, { passive: true });
+        document.addEventListener("touchmove", doSplitDrag, { passive: false });
         document.addEventListener("mouseup", stopSplitDrag);
         document.addEventListener("touchend", stopSplitDrag);
-        splitResizerEl.addEventListener("dblclick", () => {
-          sheetSplitPaneEl.style.width = "50%";
-          if (
-            sheetWindow &&
-            !sheetWindow.closed &&
-            typeof sheetWindow.autoFitSheetWidthIfEnabled === "function"
-          ) {
-            setTimeout(() => sheetWindow.autoFitSheetWidthIfEnabled(), 30);
-          }
-        });
+        document.addEventListener("touchcancel", stopSplitDrag);
+        window.addEventListener("blur", stopSplitDrag);
+        splitResizerEl.addEventListener("dblclick", resetSplitWidthToHalf);
       }
 
       window.closeInlineSheetPane = function () {
@@ -8444,6 +8568,271 @@
             if (boxPanel) boxPanel.style.display = "none";
           }
         });
+
+        // 點擊 PDF 譜面任意處（包含文字、方框、線條、弧線、隱藏帶等物件，不含區間錨點）時，
+        // 若目前有選取循環播放區間，則自動取消已選取區間並停止播放（若正在播放中）
+        if (pdfViewerContainer) {
+          const isPdfSurfaceObject = (el) => {
+            if (!el || typeof el.closest !== "function") return false;
+            return Boolean(
+              el.closest(
+                ".sheet-text-item, .sheet-box-item, .sheet-line-item, .sheet-arc-item, .sheet-hide-band, .remove-text-btn, .remove-box-btn, .remove-line-btn, .remove-arc-btn, .hide-band-del, .box-resizer, .handle-1, .handle-2, .handle-ctrl",
+              ),
+            );
+          };
+
+          const hasSelectedLoopRegion = () =>
+            Boolean(loopRegion && loopRegion.end > loopRegion.start) ||
+            (Array.isArray(window.loopSequence) &&
+              window.loopSequence.length > 0) ||
+            Boolean(
+              Array.isArray(win.crossRegionSelected) &&
+                win.crossRegionSelected.length > 0,
+            );
+
+          let lastPdfTouchCancelAt = 0;
+          let pendingClearLoopTimer = null;
+
+          const cancelLoopAndStopPlaybackIfSelected = (fromTouch = false) => {
+            if (!hasSelectedLoopRegion()) return;
+            if (fromTouch) {
+              lastPdfTouchCancelAt = Date.now();
+            }
+            if (video && !video.paused) {
+              video.pause();
+              if (typeof stopPitchAudioImmediately === "function") {
+                stopPitchAudioImmediately();
+              }
+            }
+            if (pendingClearLoopTimer !== null) {
+              clearTimeout(pendingClearLoopTimer);
+            }
+            // 延後至當前事件週期尾端清空，避免在 mouseup 與 click 之間重繪 DOM 而中斷點擊事件
+            pendingClearLoopTimer = setTimeout(() => {
+              pendingClearLoopTimer = null;
+              if (hasSelectedLoopRegion()) {
+                window.clearRegionSelection();
+              }
+            }, 0);
+          };
+
+          const pdfTapState = {
+            active: false,
+            isTouch: false,
+            startX: 0,
+            startY: 0,
+            startScrollTop: 0,
+            startScrollLeft: 0,
+            moved: false,
+            startedOnObject: false,
+            startedInDrawMode: false,
+          };
+
+          const resetPdfTapState = () => {
+            pdfTapState.active = false;
+            pdfTapState.isTouch = false;
+            pdfTapState.moved = false;
+            pdfTapState.startedOnObject = false;
+            pdfTapState.startedInDrawMode = false;
+          };
+
+          const isClickOnContainerScrollbar = (e) => {
+            if (e.target !== pdfViewerContainer) return false;
+            const rect = pdfViewerContainer.getBoundingClientRect();
+            return (
+              e.clientX - rect.left > pdfViewerContainer.clientWidth ||
+              e.clientY - rect.top > pdfViewerContainer.clientHeight
+            );
+          };
+
+          pdfViewerContainer.addEventListener(
+            "mousedown",
+            (e) => {
+              if (e.button !== 0) return;
+              if (Date.now() - lastPdfTouchCancelAt < 500) return;
+              if (
+                e.target &&
+                e.target.closest &&
+                e.target.closest(".anchor-mark")
+              ) {
+                resetPdfTapState();
+                return;
+              }
+              if (isClickOnContainerScrollbar(e)) {
+                resetPdfTapState();
+                return;
+              }
+              if (!hasSelectedLoopRegion()) {
+                resetPdfTapState();
+                return;
+              }
+              pdfTapState.active = true;
+              pdfTapState.isTouch = false;
+              pdfTapState.startX = e.clientX;
+              pdfTapState.startY = e.clientY;
+              pdfTapState.startScrollTop = pdfViewerContainer.scrollTop;
+              pdfTapState.startScrollLeft = pdfViewerContainer.scrollLeft;
+              pdfTapState.moved = false;
+              pdfTapState.startedOnObject = isPdfSurfaceObject(e.target);
+              pdfTapState.startedInDrawMode = Boolean(
+                isTextMode ||
+                  isBoxMode ||
+                  isLineMode ||
+                  isArcMode ||
+                  isHideBandMode,
+              );
+            },
+            true,
+          );
+
+          doc.addEventListener(
+            "mousemove",
+            (e) => {
+              if (!pdfTapState.active || pdfTapState.isTouch) return;
+              if (
+                Math.hypot(
+                  e.clientX - pdfTapState.startX,
+                  e.clientY - pdfTapState.startY,
+                ) > 10
+              ) {
+                pdfTapState.moved = true;
+              }
+            },
+            true,
+          );
+
+          doc.addEventListener(
+            "mouseup",
+            () => {
+              if (!pdfTapState.active || pdfTapState.isTouch) return;
+              const scrolled =
+                Math.abs(
+                  pdfViewerContainer.scrollTop - pdfTapState.startScrollTop,
+                ) > 4 ||
+                Math.abs(
+                  pdfViewerContainer.scrollLeft - pdfTapState.startScrollLeft,
+                ) > 4;
+              const shouldCancel =
+                (!pdfTapState.moved && !scrolled) ||
+                pdfTapState.startedOnObject ||
+                pdfTapState.startedInDrawMode;
+              resetPdfTapState();
+              if (shouldCancel) {
+                cancelLoopAndStopPlaybackIfSelected(false);
+              }
+            },
+            true,
+          );
+
+          pdfViewerContainer.addEventListener(
+            "touchstart",
+            (e) => {
+              if (!e.touches || e.touches.length !== 1) {
+                resetPdfTapState();
+                return;
+              }
+              if (
+                e.target &&
+                e.target.closest &&
+                e.target.closest(".anchor-mark")
+              ) {
+                resetPdfTapState();
+                return;
+              }
+              if (!hasSelectedLoopRegion()) {
+                resetPdfTapState();
+                return;
+              }
+              const t = e.touches[0];
+              pdfTapState.active = true;
+              pdfTapState.isTouch = true;
+              pdfTapState.startX = t.clientX;
+              pdfTapState.startY = t.clientY;
+              pdfTapState.startScrollTop = pdfViewerContainer.scrollTop;
+              pdfTapState.startScrollLeft = pdfViewerContainer.scrollLeft;
+              pdfTapState.moved = false;
+              pdfTapState.startedOnObject = isPdfSurfaceObject(e.target);
+              pdfTapState.startedInDrawMode = Boolean(
+                isTextMode ||
+                  isBoxMode ||
+                  isLineMode ||
+                  isArcMode ||
+                  isHideBandMode,
+              );
+            },
+            { capture: true, passive: true },
+          );
+
+          doc.addEventListener(
+            "touchmove",
+            (e) => {
+              if (!pdfTapState.active || !pdfTapState.isTouch) return;
+              if (!e.touches || e.touches.length !== 1) {
+                resetPdfTapState();
+                return;
+              }
+              const t = e.touches[0];
+              if (
+                Math.hypot(
+                  t.clientX - pdfTapState.startX,
+                  t.clientY - pdfTapState.startY,
+                ) > 10
+              ) {
+                pdfTapState.moved = true;
+              }
+            },
+            { capture: true, passive: true },
+          );
+
+          doc.addEventListener(
+            "touchend",
+            () => {
+              if (!pdfTapState.active || !pdfTapState.isTouch) return;
+              const scrolled =
+                Math.abs(
+                  pdfViewerContainer.scrollTop - pdfTapState.startScrollTop,
+                ) > 4 ||
+                Math.abs(
+                  pdfViewerContainer.scrollLeft - pdfTapState.startScrollLeft,
+                ) > 4;
+              const shouldCancel =
+                (!pdfTapState.moved && !scrolled) ||
+                pdfTapState.startedOnObject ||
+                pdfTapState.startedInDrawMode;
+              resetPdfTapState();
+              if (shouldCancel) {
+                cancelLoopAndStopPlaybackIfSelected(true);
+              }
+            },
+            { capture: true, passive: true },
+          );
+
+          doc.addEventListener("touchcancel", resetPdfTapState, true);
+
+          // 備援：若有非 mousedown/touchstart 觸發的直接 click 事件也一併處理
+          pdfViewerContainer.addEventListener(
+            "click",
+            (e) => {
+              if (
+                pendingClearLoopTimer !== null ||
+                Date.now() - lastPdfTouchCancelAt < 500
+              ) {
+                return;
+              }
+              if (
+                e.target &&
+                e.target.closest &&
+                e.target.closest(".anchor-mark")
+              ) {
+                return;
+              }
+              if (hasSelectedLoopRegion()) {
+                cancelLoopAndStopPlaybackIfSelected(false);
+              }
+            },
+            true,
+          );
+        }
 
         window.updateSheetWindowUI();
       }

@@ -685,7 +685,7 @@
 
     <footer
       id="editor-footer"
-      class="bg-gray-800 border-t border-gray-700 flex flex-col select-none flex-shrink-0"
+      class="relative bg-gray-800 border-t border-gray-700 flex flex-col select-none flex-shrink-0"
     >
       <div
         class="p-2 bg-gray-900/50 text-xs text-gray-400 flex justify-between items-center overflow-x-auto whitespace-nowrap"
@@ -863,7 +863,7 @@
       <div
         id="timeline-container"
         class="relative mx-4 mt-2 mb-0 bg-gray-700 rounded-lg cursor-crosshair overflow-x-auto overflow-y-hidden group flex-shrink-0"
-        style="height: 88px"
+        style="height: 88px; touch-action: pan-x"
       >
         <div
           id="timeline-content"
@@ -899,6 +899,12 @@
             class="absolute top-0 bottom-0 w-px bg-yellow-400 z-20 pointer-events-none hidden"
           ></div>
         </div>
+      </div>
+      <div
+        id="waveform-zoom-badge"
+        class="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-40 px-2.5 py-1 rounded-full bg-black/75 border border-blue-400/70 text-white text-xs font-mono font-bold shadow-lg opacity-0 transition-opacity duration-200"
+      >
+        1.0x
       </div>
     </footer>
       </div>
@@ -3314,6 +3320,208 @@
             }
           },
           { passive: false },
+        );
+
+        // 2) 平板／觸控裝置：單指在波形視窗上滑（放大）、下滑（縮小）縮放波形寬度，左右滑動維持原本水平捲動
+        const waveformZoomBadge = document.getElementById(
+          "waveform-zoom-badge",
+        );
+        let waveformZoomBadgeTimer = null;
+        const showWaveformZoomBadge = (zoomVal) => {
+          if (!waveformZoomBadge) return;
+          waveformZoomBadge.textContent = `${zoomVal.toFixed(1)}x`;
+          waveformZoomBadge.classList.remove("opacity-0");
+          if (waveformZoomBadgeTimer) {
+            clearTimeout(waveformZoomBadgeTimer);
+            waveformZoomBadgeTimer = null;
+          }
+        };
+        const hideWaveformZoomBadgeSoon = () => {
+          if (!waveformZoomBadge) return;
+          if (waveformZoomBadgeTimer) clearTimeout(waveformZoomBadgeTimer);
+          waveformZoomBadgeTimer = setTimeout(() => {
+            waveformZoomBadge.classList.add("opacity-0");
+            waveformZoomBadgeTimer = null;
+          }, 600);
+        };
+
+        const touchZoomState = {
+          mode: "idle", // "idle" | "pending" | "zoom" | "scroll"
+          startX: 0,
+          startY: 0,
+          zoomOriginY: 0,
+          startZoom: 1,
+          currentZoom: 1,
+          anchorViewportX: 0,
+          anchorRatio: 0,
+          lastRenderedZoom: 1,
+          lastRedrawAt: 0,
+        };
+
+        const finishWaveformTouchZoom = () => {
+          if (touchZoomState.mode === "zoom") {
+            const contentEl = document.getElementById("timeline-content");
+            const finalZoom = Math.max(
+              1,
+              Math.min(10, Math.round(touchZoomState.currentZoom * 10) / 10),
+            );
+            if (contentEl) {
+              contentEl.style.transition = "";
+              contentEl.style.width = `${finalZoom * 100}%`;
+            }
+            zoomSliderUI.value = finalZoom.toFixed(1);
+            const finalContentW = timelineContainer.clientWidth * finalZoom;
+            timelineContainer.scrollLeft = Math.max(
+              0,
+              touchZoomState.anchorRatio * finalContentW -
+                touchZoomState.anchorViewportX,
+            );
+            if (duration) {
+              renderTimeline();
+              timelineContainer.scrollLeft = Math.max(
+                0,
+                touchZoomState.anchorRatio * finalContentW -
+                  touchZoomState.anchorViewportX,
+              );
+            }
+            showWaveformZoomBadge(finalZoom);
+            hideWaveformZoomBadgeSoon();
+          }
+          touchZoomState.mode = "idle";
+        };
+
+        timelineContainer.addEventListener(
+          "touchstart",
+          (e) => {
+            if (
+              !e.touches ||
+              e.touches.length !== 1 ||
+              window.__isSplitDragging ||
+              (typeof isResizingArea !== "undefined" && isResizingArea)
+            ) {
+              if (touchZoomState.mode === "zoom") {
+                finishWaveformTouchZoom();
+              } else {
+                touchZoomState.mode = "idle";
+              }
+              return;
+            }
+            const contentEl = document.getElementById("timeline-content");
+            if (!contentEl) return;
+            const t = e.touches[0];
+            const containerRect = timelineContainer.getBoundingClientRect();
+            const curZoom = parseFloat(zoomSliderUI.value) || 1;
+            const contentW = Math.max(
+              1,
+              contentEl.scrollWidth || timelineContainer.clientWidth * curZoom,
+            );
+            const anchorX = Math.max(
+              0,
+              Math.min(containerRect.width, t.clientX - containerRect.left),
+            );
+            touchZoomState.mode = "pending";
+            touchZoomState.startX = t.clientX;
+            touchZoomState.startY = t.clientY;
+            touchZoomState.zoomOriginY = t.clientY;
+            touchZoomState.startZoom = curZoom;
+            touchZoomState.currentZoom = curZoom;
+            touchZoomState.anchorViewportX = anchorX;
+            touchZoomState.anchorRatio = Math.max(
+              0,
+              Math.min(1, (timelineContainer.scrollLeft + anchorX) / contentW),
+            );
+            touchZoomState.lastRenderedZoom = curZoom;
+            touchZoomState.lastRedrawAt = performance.now();
+          },
+          { passive: true },
+        );
+
+        timelineContainer.addEventListener(
+          "touchmove",
+          (e) => {
+            if (
+              touchZoomState.mode === "idle" ||
+              touchZoomState.mode === "scroll"
+            ) {
+              return;
+            }
+            if (!e.touches || e.touches.length !== 1) {
+              finishWaveformTouchZoom();
+              return;
+            }
+            const t = e.touches[0];
+            const dx = t.clientX - touchZoomState.startX;
+            const dy = t.clientY - touchZoomState.startY;
+            const absDx = Math.abs(dx);
+            const absDy = Math.abs(dy);
+
+            if (touchZoomState.mode === "pending") {
+              if (absDx < 6 && absDy < 6) return;
+              if (absDy > absDx * 1.15) {
+                touchZoomState.mode = "zoom";
+                touchZoomState.zoomOriginY = t.clientY;
+                const contentEl = document.getElementById("timeline-content");
+                if (contentEl) {
+                  contentEl.style.transition = "none";
+                }
+              } else {
+                touchZoomState.mode = "scroll";
+                return;
+              }
+            }
+
+            if (touchZoomState.mode === "zoom") {
+              if (e.cancelable) e.preventDefault();
+              const contentEl = document.getElementById("timeline-content");
+              if (!contentEl) return;
+
+              // 上滑 (zoomOriginY - clientY > 0) 放大波形寬度，下滑縮小波形寬度
+              const swipeUpDelta = touchZoomState.zoomOriginY - t.clientY;
+              const nextZoom = Math.max(
+                1,
+                Math.min(
+                  10,
+                  touchZoomState.startZoom * Math.pow(2, swipeUpDelta / 85),
+                ),
+              );
+              touchZoomState.currentZoom = nextZoom;
+
+              const displayZoom = Math.round(nextZoom * 10) / 10;
+              zoomSliderUI.value = displayZoom.toFixed(1);
+              contentEl.style.width = `${nextZoom * 100}%`;
+
+              const newContentW = timelineContainer.clientWidth * nextZoom;
+              timelineContainer.scrollLeft = Math.max(
+                0,
+                touchZoomState.anchorRatio * newContentW -
+                  touchZoomState.anchorViewportX,
+              );
+              showWaveformZoomBadge(displayZoom);
+
+              const now = performance.now();
+              if (
+                duration &&
+                Math.abs(nextZoom - touchZoomState.lastRenderedZoom) >= 0.4 &&
+                now - touchZoomState.lastRedrawAt > 160
+              ) {
+                touchZoomState.lastRenderedZoom = nextZoom;
+                touchZoomState.lastRedrawAt = now;
+                renderTimeline();
+                timelineContainer.scrollLeft = Math.max(
+                  0,
+                  touchZoomState.anchorRatio * newContentW -
+                    touchZoomState.anchorViewportX,
+                );
+              }
+            }
+          },
+          { passive: false },
+        );
+
+        timelineContainer.addEventListener("touchend", finishWaveformTouchZoom);
+        timelineContainer.addEventListener(
+          "touchcancel",
+          finishWaveformTouchZoom,
         );
       }
 

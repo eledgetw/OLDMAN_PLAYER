@@ -22,10 +22,11 @@
 
 1. **一次拖曳匯入所有檔案**：點擊「匯入」或直接將練習影片、PDF 樂譜、既有的 `.json` 專案檔拖曳至瀏覽器視窗即可載入。
 2. **建立練習區段**：在時間軸的影片片段上**雙擊滑鼠左鍵**，或於選取模式下使用 `Shift + 點擊` 兩點框選後點擊「定義區間」（或按 `R`），即可命名並於下方產生區間按鈕。
-3. **開啟樂譜並建立雙向錨點**：點擊畫面右側的「樂譜」圖示開啟獨立樂譜視窗／分頁，載入 PDF 後，將右側列表的區間按鈕直接**拖曳**至樂譜對應小節，即可建立互動錨點。
+3. **開啟樂譜並建立雙向錨點**：點擊頂部的「樂譜」圖示即預設以左右分割畫面開啟樂譜區（中線附平板手指拉動點可拖曳調整比例，雙擊重設 50/50，亦可一鍵彈出為獨立分頁）；載入 PDF 後，將右側列表的區間按鈕直接**拖曳**至樂譜對應小節，即可建立互動錨點。
 4. **單段循環與多段依序 Loop 練習**：
    - **單點任意區間按鈕／錨點**：播放器與譜面同步跳轉至該段落並立即循環播放（未設定譜面錨點的區段則維持播放不跳轉）。
-   - **按住 `Shift` 依序點擊多個區間**：按鈕與譜面錨點會變為**藍色並標示序號 (`[1]`, `[2]`...)**，譜面與播放器同步定位但不自動開始播放；可放開 `Shift` 自由捲動譜面後再繼續加選，按空白鍵即依序無縫循環播放所有選中區段。隨時按 `Esc` 可清空選取。
+   - **按住 `Shift` 或開啟「多選」按鈕依序點擊多個區間**：按鈕與譜面錨點會變為**藍色並標示序號 (`[1]`, `[2]`...)**，譜面與播放器同步定位但不自動開始播放；可自由捲動譜面後再繼續加選，按空白鍵即依序無縫循環播放所有選中區段。
+   - **一鍵取消循環與多選**：隨時按 `Esc`，或直接**點擊 PDF 譜面任何空白處／非區間錨點的任何其他物件**，皆會自動取消已選取區間與「多選」按鈕狀態，並於播放中自動停止播放（單指捲動與雙指縮放譜面不會誤觸取消）。
 5. **隨時存檔與匯出**：按 `Ctrl/Cmd + S` 可直接覆蓋儲存 `.json` 專案檔（完整保留剪輯片段、區間、我的最愛、樂譜錨點與所有標註）；在樂譜視窗中亦可點擊「匯出 PDF」將所有筆記與標註合成為新 PDF。
 
 ## 🌟 核心功能總覽
@@ -40,16 +41,16 @@
 - **高解析度視覺波形**：本地解析最高 **15,000 個音訊採樣點**並搭配峰值顏色漸變（藍→橘→紅），直覺判讀強拍與節奏；內建 **iOS / iPad 專屬 FFmpeg.wasm 解析引擎**，在行動裝置上也能順暢產生波形。
 - **虛擬播放引擎**：播放中以硬體進度驅動虛擬時間，減少 iPad 掉幀與卡頓；時間軸空白處自動黑屏靜音；主視窗退居背景（專心看譜）時由 `timeupdate` 自動接手維持循環不斷線。
 - **剪輯與軌道管理**：支援選取模式 (`A`) 與分割模式 (`B`)、物理防撞拖曳（防止片段重疊）、多選片段無縫**合併 (`M`)**、左右全選 (`[` / `]`) 與刪除片段。
-- **自由縮放與即時預覽**：支援 `1x`–`10x` 縮放、`Ctrl/Cmd + 滾輪` 縮放、`Enter` 一鍵填滿螢幕、滑鼠滑過時間軸即時預覽畫面，並可上下拖曳分隔線調整編輯區高度。
+- **自由縮放與即時預覽**：支援 `1x`–`10x` 縮放、`Ctrl/Cmd + 滾輪` 縮放、`Enter` 一鍵填滿螢幕、滑鼠滑過時間軸即時預覽畫面，並可上下拖曳分隔線調整編輯區高度。在平板／觸控裝置上，於波形視窗**單指上滑放大、下滑縮小**波形寬度（自動鎖定手指位置不跑位），左右滑動則維持原本水平捲動。
 
 ### 🔁 自定義區間與多段依序 Loop 播放
 - **區間管理與階層辨識**：支援拖曳排序與 `Ctrl/Cmd + ←/→` 調整順序；被包含在大區間內的子區間會自動以黃色顯示；我的最愛以金色發光邊框突顯。
 - **跨裝置雙向同步跳轉**：點擊播放器按鈕、時間軸片段、譜面側邊欄或 PDF 錨點，皆會同步定位影片與樂譜位置。
-- **多段依序循環 (`Shift + 點擊`)**：支援按點擊順序將多個區間串接成循環播放佇列，於播放器、譜面側邊欄與 PDF 錨點同步以藍色與 `[1]`、`[2]` 序號標示；連續區間銜接採低開銷無縫切換以減少停頓；按 `Esc` 一鍵取消全部選取。
+- **多段依序循環 (`Shift + 點擊` / 「多選」按鈕)**：支援按點擊順序將多個區間串接成循環播放佇列，於播放器、譜面側邊欄與 PDF 錨點同步以藍色與 `[1]`、`[2]` 序號標示；連續區間銜接採低開銷無縫切換以減少停頓；按 `Esc` 或點擊 PDF 譜面空白處／非區間物件即可一鍵取消選取與「多選」按鈕並停止播放。
 
 ### 📄 智慧 PDF 樂譜編輯與標註系統
-- **獨立視窗／分頁與彈性感應**：桌面 Chrome 自動另開新分頁、平板與其他瀏覽器開啟獨立視窗；支援側邊欄收合／展開、拖曳調整寬度、滑鼠滾輪與平板雙指縮放 (Pinch-to-zoom)、「放寬 / 放直 / 置中」對齊，以及底部**即時頁數與閱讀百分比進度條**。
-- **跨視窗播放連動**：譜面頂部內建大型播放／暫停按鈕與常用倍速切換鍵（`0.5X`、`0.8X`、`1.0X`），無須切回主視窗即可操作影片。
+- **左右分割與獨立分頁彈性切換**：預設以左右分割畫面內嵌顯示，中線設有**平板手指專用拉動握把點**，方便觸控拖曳調整兩側畫面比例（雙擊／雙點重設 50/50），亦可一鍵彈出為獨立分頁／視窗（雙螢幕用）。支援側邊欄收合／展開、滑鼠滾輪與平板雙指縮放 (Pinch-to-zoom)、「置中」自動適應寬度，以及底部**即時頁數與閱讀百分比進度條**。
+- **跨視窗播放連動與譜面一鍵停播**：譜面頂部內建大型播放／暫停按鈕與常用倍速切換鍵（`0.3X`、`0.5X`、`0.8X`、`1.0X`），無須切回主視窗即可操作影片。當已選取循環區間或多選反藍區塊時（無論是否在播放中），點擊 PDF 譜面任何空白處或非區間錨點的其他物件（文字、方框、線條、弧線、隱藏帶等），即自動取消選取區間與「多選」按鈕並停止播放。
 - **跨區多選模式**：點擊側邊欄「跨區」按鈕，可一次勾選多個區間並以涵蓋起訖點建立連續大範圍循環。
 - **四大樂譜標註工具**（皆附可拖曳浮動屬性面板）：
   - **文字 (`T`)**：自訂文字／邊框色、背景色、邊框粗細與樣式、字體大小（10–72px）、粗體／斜體／底線（`Ctrl/Cmd + B/I/U`）、對齊方式與橫向／直向書寫。
@@ -94,6 +95,8 @@
 | **Ctrl/Cmd + ← / →** | 左右調整當前區間標籤的排序順序 |
 | **Enter** | 時間軸一鍵填滿（適應螢幕） |
 | **Ctrl/Cmd + 滾輪** | 縮放時間軸（滑鼠位於時間軸區域時） |
+| **平板單指上下滑波形** | 上滑放大、下滑縮小音訊波形寬度（左右滑維持水平捲動） |
+| **拖曳分割中線握把點** | 左右調整影片與樂譜分割畫面寬度（雙擊／雙點重設 50/50） |
 | **+ / -** | 微調播放速度（±0.1x） |
 | **1, 2, 3, 4** | 常用倍速切換（1.0x, 2.0x, 3.0x, 4.0x） |
 | **5, 8** | 慢速預設（0.5x, 0.8x） |
@@ -110,6 +113,7 @@
 | **T / R / L / A** | 切換 **文字 (T)** / **方框 (R)** / **線條 (L)** / **弧線 (A)** 工具 |
 | **Shift + 點擊區間 / 錨點** | 加入多段依序 Loop 序列（變藍、同步跳轉但不自動播放） |
 | **Esc** | 取消所有已選取的區間按鈕與多段 Loop 序列 |
+| **點擊譜面空白處 / 非區間物件** | 取消已選取區間與「多選」按鈕狀態，並停止播放（若正在播放中） |
 | **Ctrl/Cmd + B / I / U** | 切換文字標註 粗體 / 斜體 / 底線 |
 | **Ctrl/Cmd + C / V** | 複製 / 貼上選取的文字或方框標註 |
 | **Ctrl/Cmd + 拖曳標註** | 快速複製並拖曳標註（支援文字、方框、線條、弧線） |
@@ -137,10 +141,11 @@ Built to solve the everyday frustrations of practicing complex pieces (like fing
 
 1. **Drag & Drop All Files at Once**: Click **Import** or drag and drop your practice video, PDF sheet music, and `.json` project file directly into the browser window.
 2. **Create Practice Regions**: **Double-click** any clip on the timeline—or use `Shift + Click` in Select Mode to mark a range and click **Define Region** (or press `R`)—to name and create a region button at the bottom.
-3. **Sync PDF Sheet Music**: Click the **Sheet Music** icon on the right to open the score window/tab. Load your PDF and **drag** region buttons from the sidebar directly onto the corresponding measures to place interactive anchors.
+3. **Sync PDF Sheet Music**: Click the **Sheet Music** icon to open the score in split-screen mode by default (with a tablet-friendly center grab handle to drag-resize the split width, double-click/double-tap to reset 50/50, or one-click pop-out into a standalone tab/window). Load your PDF and **drag** region buttons from the sidebar directly onto the corresponding measures to place interactive anchors.
 4. **Single-Region & Multi-Region Sequential Looping**:
    - **Plain click** any region button or anchor to jump both the player and sheet music to that section and start looping immediately (if no sheet anchor is placed yet, playback continues without jumping).
-   - **Hold `Shift` and click** multiple regions in order: selected buttons and sheet anchors turn **blue with sequence badges (`[1]`, `[2]`...)** and sync both views without auto-playing. You can release `Shift` to scroll/navigate the score, then hold `Shift` again to add more sections. Press **Space** to seamlessly loop through all selected blue regions in order. Press **`Esc`** anytime to clear all selections.
+   - **Hold `Shift` or toggle the Multi-Select button** and click multiple regions in order: selected buttons and sheet anchors turn **blue with sequence badges (`[1]`, `[2]`...)** and sync both views without auto-playing. Scroll freely to add more sections, then press **Space** to seamlessly loop through all selected blue regions in order.
+   - **Instant Cancel & Stop**: Press **`Esc`** anytime, or **click/tap any blank area or non-region-anchor object on the PDF score** to automatically clear the selected loop region(s), turn off the Multi-Select button if active, and stop playback if currently playing (scrolling and two-finger pinch-zooming will not cancel playback).
 5. **Save & Export**: Press `Ctrl/Cmd + S` to overwrite/save your `.json` project (preserving clips, regions, favorites, anchors, and all score annotations). Inside the sheet music window, click **Export PDF** to bake all annotations into a new PDF file.
 
 ## 🌟 Full Feature Breakdown
@@ -155,16 +160,16 @@ Built to solve the everyday frustrations of practicing complex pieces (like fing
 - **High-Resolution Waveform**: Locally decodes up to **15,000 audio samples** with peak color gradients (blue → orange → red) for clear rhythm visualization, plus a dedicated **FFmpeg.wasm engine for iOS / iPad**.
 - **Virtual Play Engine**: Hardware-driven virtual clock prevents stuttering on iPad, automatically mutes/blacks out empty timeline gaps, and hands off loop enforcement to `timeupdate` when the main player runs in the background while viewing sheet music.
 - **Timeline Editing**: Select (`A`) and Split (`B`) modes, anti-collision clip dragging, seamless **Merge Clips (`M`)**, select-left/right (`[` / `]`), and clip deletion.
-- **Zoom & Scrub Preview**: `1x`–`10x` zoom slider, `Ctrl/Cmd + Scroll` zooming, `Enter` to fit screen, hover scrub preview, and a draggable divider to resize the timeline height.
+- **Zoom & Scrub Preview**: `1x`–`10x` zoom slider, `Ctrl/Cmd + Scroll` zooming, `Enter` to fit screen, hover scrub preview, and a draggable divider to resize the timeline height. On tablets/touchscreens, **swipe up/down with one finger on the waveform window** to zoom waveform width anchored under your finger (horizontal swipes keep normal scrolling).
 
 ### 🔁 Custom Regions & Multi-Region Sequential Loop
 - **Region Organization**: Drag-and-drop reordering or `Ctrl/Cmd + ←/→`; nested sub-regions automatically display in yellow; favorites glow in amber.
 - **Bi-Directional Sync**: Clicking regions from the bottom bar, timeline clips, score sidebar, or PDF anchors synchronizes both video playback and sheet music scroll position.
-- **Sequential Multi-Region Loop (`Shift + Click`)**: Queue multiple regions in custom order with blue highlights and `[1]`, `[2]` sequence indicators across the player, sidebar, and PDF anchors. Uses low-overhead switching for smooth transitions and works reliably even in background tabs. Press `Esc` to deselect all.
+- **Sequential Multi-Region Loop (`Shift + Click` / Multi-Select Button)**: Queue multiple regions in custom order with blue highlights and `[1]`, `[2]` sequence indicators across the player, sidebar, and PDF anchors. Uses low-overhead switching for smooth transitions and works reliably even in background tabs. Press `Esc` or click/tap any blank area or non-region object on the PDF score to clear selections, deactivate Multi-Select, and stop playback.
 
 ### 📄 Smart PDF Sheet Music & Annotation Suite
-- **Multi-Window / Tab Workspace**: Opens as a new tab on desktop Chrome or a standalone window on tablets/other browsers. Features a collapsible/resizable sidebar, `Ctrl/Cmd + Scroll` and two-finger pinch-to-zoom, Fit-Width / Fit-Height / Center buttons, and a bottom **live page & percentage progress bar**.
-- **Remote Video Controls**: Large Play/Pause button and speed presets (`0.5X`, `0.8X`, `1.0X`) built directly into the sheet music toolbar.
+- **Split-Screen & Standalone Tab Workspace**: Opens inline in split-screen mode by default with a **tablet-friendly centered grab handle** along the divider for effortless touch resizing (double-click/double-tap to reset 50/50), plus one-click pop-out into a standalone tab/window. Features a collapsible/resizable sidebar, `Ctrl/Cmd + Scroll` and two-finger pinch-to-zoom, auto-fit Center button, and a bottom **live page & percentage progress bar**.
+- **Remote Video Controls & Tap-to-Stop on Score**: Large Play/Pause button and speed presets (`0.3X`, `0.5X`, `0.8X`, `1.0X`) built directly into the sheet music toolbar. Whenever a loop region or multi-select blue regions are active (playing or paused), clicking/tapping any blank PDF area or any non-region-anchor object (text, box, line, arc, hide band, etc.) automatically clears the selected region(s), turns off the Multi-Select button, and stops playback if playing.
 - **Cross-Region Mode**: Select multiple regions in the sidebar to loop continuously from the earliest start to the latest end.
 - **Four Score Annotation Tools** (with draggable floating property panels):
   - **Text (`T`)**: Stroke/text color, background fill, border width & style, font size (10–72px), Bold/Italic/Underline (`Ctrl/Cmd + B/I/U`), alignment, and horizontal/vertical writing direction.
@@ -209,6 +214,8 @@ Because audio waveforms are decoded locally in your browser's memory:
 | **Ctrl/Cmd + Arrow Left / Right** | Reorder current region label left/right |
 | **Enter** | Zoom timeline to fit screen |
 | **Ctrl/Cmd + Scroll** | Zoom timeline (while hovering over timeline) |
+| **Tablet Vertical Swipe on Waveform** | Swipe up to zoom in, swipe down to zoom out waveform width (horizontal swipe scrolls) |
+| **Drag Split Divider Handle** | Resize split-screen video/sheet widths (double-click / double-tap to reset 50/50) |
 | **+ / -** | Fine-tune playback speed (±0.1x) |
 | **1, 2, 3, 4** | Speed presets (1.0x, 2.0x, 3.0x, 4.0x) |
 | **5, 8** | Slow-motion presets (0.5x, 0.8x) |
@@ -225,6 +232,7 @@ Because audio waveforms are decoded locally in your browser's memory:
 | **T / R / L / A** | Toggle **Text (T)** / **Box (R)** / **Line (L)** / **Arc (A)** tool |
 | **Shift + Click Region / Anchor** | Add to sequential Loop queue (turns blue, jumps views without auto-playing) |
 | **Esc** | Deselect all regions and clear multi-region Loop queue |
+| **Click Blank PDF / Non-Region Object** | Clear selected loop region(s), deactivate Multi-Select button, and stop playback (if playing) |
 | **Ctrl/Cmd + B / I / U** | Toggle Bold / Italic / Underline on selected text |
 | **Ctrl/Cmd + C / V** | Copy / Paste selected text or box annotation |
 | **Ctrl/Cmd + Drag Annotation** | Duplicate and drag annotation (Text, Box, Line, Arc) |

@@ -8777,8 +8777,9 @@
           }
         });
 
-        // 點擊 PDF 譜面任意處（包含文字、方框、線條、弧線、隱藏帶等物件，不含區間錨點）時，
-        // 若目前有選取循環播放區間，則自動取消已選取區間並停止播放（若正在播放中）
+        // 點擊 PDF 譜面任意空白處或非區間按鈕的任何物件（包含文字、方框、線條、弧線、隱藏帶等，不含區間錨點）時：
+        // 若目前有選取循環播放區間或多選反藍區塊，無論是否正在播放，
+        // 皆自動取消已選取區間與「多選」按鈕狀態，並停止播放（若正在播放中）
         if (pdfViewerContainer) {
           const isPdfSurfaceObject = (el) => {
             if (!el || typeof el.closest !== "function") return false;
@@ -8798,6 +8799,35 @@
                 win.crossRegionSelected.length > 0,
             );
 
+          const deactivateMultiSelectButtons = () => {
+            let changed = false;
+            if (win.isCrossRegionMode) {
+              win.isCrossRegionMode = false;
+              const crossBtn = doc.getElementById("cross-region-btn");
+              if (crossBtn) {
+                const langDict =
+                  (typeof i18nData !== "undefined" &&
+                    typeof currentLang !== "undefined" &&
+                    i18nData[currentLang]) ||
+                  null;
+                crossBtn.style.background = "#4b5563";
+                crossBtn.textContent =
+                  (langDict && langDict.sheetMulti) || "多選";
+              }
+              changed = true;
+            }
+            if (window.isMultiSelectRegionMode) {
+              window.isMultiSelectRegionMode = false;
+              if (typeof updateMultiSelectBtnUI === "function") {
+                updateMultiSelectBtnUI();
+              }
+              changed = true;
+            }
+            if (changed && typeof syncMultiSelectDeleteLockUI === "function") {
+              syncMultiSelectDeleteLockUI();
+            }
+          };
+
           let lastPdfTouchCancelAt = 0;
           let pendingClearLoopTimer = null;
 
@@ -8812,13 +8842,14 @@
                 stopPitchAudioImmediately();
               }
             }
+            deactivateMultiSelectButtons();
             if (pendingClearLoopTimer !== null) {
               clearTimeout(pendingClearLoopTimer);
             }
             // 延後至當前事件週期尾端清空，避免在 mouseup 與 click 之間重繪 DOM 而中斷點擊事件
             pendingClearLoopTimer = setTimeout(() => {
               pendingClearLoopTimer = null;
-              if (hasSelectedLoopRegion()) {
+              if (typeof window.clearRegionSelection === "function") {
                 window.clearRegionSelection();
               }
             }, 0);
